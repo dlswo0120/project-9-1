@@ -1,5 +1,5 @@
 // Project 9+1 설정
-export const VERSION = '0.1.0 (0단계)';
+export const VERSION = '0.1.1 (0단계)';
 export const SUPABASE_URL = 'https://lqedemhftafkgnlxnwzo.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_-6p7058wcdRv_iQw0pnh6Q_BYHOSEiG';
 
@@ -13,7 +13,7 @@ export const JUMP_V = 3.2;           // 점프 초속 (약 3m 높이, 4초 체�
 export const EARTH_SCALE = 4.5;      // 실제 겉보기 크기(약 2도)보다 키움
 export const SUIT_COLORS = ['#f4f4f0', '#ffd27a', '#9fd3ff', '#ffb3c7', '#b8f0b0'];
 export const SIGNALS = [
-  { key: 'help', label: '살려주세요', emoji: '🆘' },
+  { key: 'help', label: '살려주세요', emoji: '😱' },
   { key: 'here', label: '저 여기 있어요', emoji: '🙋' },
   { key: 'go', label: '가세요', emoji: '👈' },
   { key: 'seat', label: '자리요', emoji: '👇' },

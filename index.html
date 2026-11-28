@@ -45,6 +45,26 @@
   #acts { position:absolute; right:calc(16px + env(safe-area-inset-right)); bottom:calc(24px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 64px); gap:10px; pointer-events:auto; }
   #acts button { width:64px; height:64px; border-radius:50%; background:var(--panel); border:1px solid var(--line); color:var(--ink); font-size:13px; }
   #acts button.on { border-color:var(--accent); color:var(--accent); }
+  #chatBox { display:flex; gap:6px; }
+  #chatBox input { flex:1; }
+  #chatBox button { border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:12px; padding:0 14px; font-size:14px; }
+  #chatBox #chatSend { background:var(--accent); color:#1a1405; border:0; font-weight:700; }
+  #viewBtn { position:fixed; left:50%; bottom:calc(150px + env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:6; background:var(--panel); color:var(--ink); border:1px solid var(--accent); border-radius:999px; padding:10px 18px; font-size:14px; cursor:pointer; backdrop-filter: blur(6px); }
+  @media (pointer: coarse) { #viewBtn { bottom:calc(200px + env(safe-area-inset-bottom)); } }
+  .modal { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); z-index:30; padding:20px; }
+  .modal .card { text-align:left; }
+  .modal h2 { margin:0 0 12px; font-size:20px; }
+  .modal .body { font-size:14px; line-height:1.65; color:var(--ink); min-height:150px; }
+  .modal .body b { color:var(--accent); font-weight:600; }
+  .modal .dim { color:var(--sub); font-size:13px; }
+  .row { display:flex; gap:8px; margin-top:18px; }
+  .row button { flex:1; padding:12px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:var(--ink); font-size:15px; cursor:pointer; }
+  .row button.main { background:var(--accent); color:#1a1405; border:0; font-weight:700; }
+  #guideDots { display:flex; gap:6px; justify-content:center; margin-top:14px; }
+  #guideDots i { width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.25); }
+  #guideDots i.on { background:var(--accent); }
+  #guideSkip { position:absolute; top:14px; right:16px; background:none; border:0; color:var(--sub); font-size:13px; cursor:pointer; }
+  .modal .card { position:relative; }
 </style>
 </head>
 <body>
@@ -61,12 +81,16 @@
   </div>
 </div>
 <div id="hud" class="hidden"><div class="pill" id="hudL">-</div><div class="pill" id="hudR">-</div></div>
-<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button></div>
+<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="helpBtn">? 안내</button><button class="mbtn" id="leaveBtn">떠나기</button></div>
+<button id="viewBtn" class="hidden">🌍 지구 보기</button>
+<div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
+<div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
+<div id="leftBox" class="modal hidden"><div class="card" style="text-align:center"><h2 id="leftT">달을 떠났습니다</h2><div class="body" id="leftB" style="min-height:0"></div><div class="row"><button class="main" id="backBtn">다시 내리기</button></div></div></div>
 <div id="sigMenu" class="hidden"></div>
 <div id="tags"></div>
 <div id="toast" class="hidden"></div>
-<div id="chatBox" class="hidden"><input id="chatIn" maxlength="60" placeholder="가까이 있는 사람에게 말하기 (Enter)"></div>
-<div id="hint" class="hidden">WASD 이동 · Shift 달리기 · Space 점프 · C 앉기 · Z 눕기 · 1~5 수신호 · Enter 채팅 · 마우스 드래그 시점</div>
+<div id="chatBox" class="hidden"><input id="chatIn" maxlength="60" enterkeyhint="send" placeholder="가까이 있는 사람에게 말하기"><button id="chatSend">보내기</button><button id="chatClose">✕</button></div>
+<div id="hint" class="hidden">WASD 이동 · Shift 달리기 · Space 점프 · C 앉기 · Z 눕기 · V 바라보기 · 1~5 수신호 · Enter 채팅 · H 안내 · Esc 떠나기</div>
 <div id="mobile" class="hidden">
   <div id="stick"><div id="knob"></div></div>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>

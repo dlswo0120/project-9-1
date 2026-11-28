@@ -92,7 +92,7 @@ export class Net {
       ch.subscribe(async status => {
         if (status === 'SUBSCRIBED') await ch.track({ n: me.nickname, c: me.suit_color, t: Date.now() });
         else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !decided) { decided = true; clearTimeout(timer); this.sb.removeChannel(ch); this.netDown = true; resolve(false); }
-        else if (status === 'CLOSED' && this.channel === ch) { this.online = false; this.emit('status', 'closed'); }
+        else if ((status === 'CLOSED' || status === 'CHANNEL_ERROR') && this.channel === ch && decided) { this.online = false; this.emit('status', 'closed'); }
       });
     });
   }
@@ -120,6 +120,13 @@ export class Net {
   onMove(p) { if (p && this.accept(p.i)) this.emit('move', p); }
   onSignal(p) { if (p && this.accept(p.i) && typeof p.k === 'string') this.emit('signal', p); }
   onChat(p) { if (p && this.accept(p.i)) this.emit('chat', { i: p.i, text: cleanText(p.x) }); }
+
+  async leave() {
+    const ch = this.channel; this.channel = null; this.online = false; this.room = 0;
+    if (ch) { try { await ch.untrack(); } catch { /* 이미 끊김 */ } try { await this.sb.removeChannel(ch); } catch { /* 무시 */ } }
+    for (const p of [...this.peers.values()]) this.emit('leave', p);
+    this.peers.clear(); this.netDown = false;
+  }
 
   sendMove(p) { if (this.online) this.channel.send({ type: 'broadcast', event: 'm', payload: { i: this.uid, ...p } }); }
   sendSignal(k) { if (this.online) this.channel.send({ type: 'broadcast', event: 's', payload: { i: this.uid, k } }); }

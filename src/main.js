@@ -40,7 +40,7 @@ const earthshine = new THREE.DirectionalLight(0x8fb4ff, 0.45); scene.add(earthsh
 })();
 
 // ---------- 나 ----------
-const me = { pos: new THREE.Vector3(0, 0, 4), vel: new THREE.Vector3(), yaw: Math.PI, state: ST.IDLE, onGround: true, mode: null, signal: null, runToggle: false, stepAcc: 0, stepSide: 1 };
+const me = { pos: new THREE.Vector3(0, 0, 4), vel: new THREE.Vector3(), yaw: Math.PI, state: ST.IDLE, onGround: true, mode: null, view: false, signal: null, runToggle: false, stepAcc: 0, stepSide: 1 };
 me.pos.y = groundY(me.pos.x, me.pos.z);
 const meAstro = makeAstronaut(SUIT_COLORS[0]); scene.add(meAstro.group);
 
@@ -67,19 +67,23 @@ net.on('signal', s => { const o = others.get(s.i); if (o && SIGNALS.some(x => x.
 net.on('chat', c => { const o = others.get(c.i); if (!o || !c.text) return; if (o.pos.distanceTo(me.pos) < 45) showBubble(o, c.text); });
 net.on('count', n => { roomCount = n; updateHud(); });
 net.on('room', r => { roomNo = r; updateHud(); });
-net.on('status', s => { if (s === 'closed') toast('연결이 끊겼습니다. 새로고침하면 다시 들어옵니다'); });
+net.on('status', s => { if (s === 'closed' && started) leaveMoon('lost'); });
 let roomNo = 0, roomCount = 1;
 
 // ---------- 입력 ----------
 const keys = new Set(); let chatOpen = false;
 addEventListener('keydown', e => {
+  if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 글자 입력 중에는 게임 조작 안 함
   if (chatOpen) { if (e.key === 'Escape') closeChat(); return; }
-  if (!started) return;
+  if (e.key === 'Escape') { if (!$('guide').classList.contains('hidden')) closeGuide(); else if (started) askLeave(); return; }
+  if (!started || modalOpen()) return;
   if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
   const k = e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'c') toggleMode('sit');
   if (k === 'z') toggleMode('lie');
+  if (k === 'v') toggleView();
+  if (k === 'h' || k === '?') openGuide(0);
   if ('12345'.includes(k)) doSignal(SIGNALS[+k - 1].key);
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -93,7 +97,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   const s = isTouch ? 0.006 : 0.005;
-  if (me.mode === 'lie') { cam.lookYaw -= dx * s; cam.lookPitch = THREE.MathUtils.clamp(cam.lookPitch + dy * s, 0.05, 1.5); }
+  if (me.mode === 'lie' && me.view) { cam.lookYaw -= dx * s; cam.lookPitch = THREE.MathUtils.clamp(cam.lookPitch + dy * s, 0.05, 1.5); }
   else { cam.yaw -= dx * s; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * s, -0.15, 1.2); }
   lastInput = performance.now();
 });
@@ -120,15 +124,21 @@ const sigMenu = $('sigMenu');
 SIGNALS.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${isTouch ? '' : (i + 1) + '. '}${s.emoji} ${s.label}`; b.onclick = () => { doSignal(s.key); sigMenu.classList.add('hidden'); }; sigMenu.appendChild(b); });
 $('sigBtn').onclick = () => sigMenu.classList.toggle('hidden');
 $('chatBtn').onclick = () => openChat();
-function openChat() { chatOpen = true; keys.clear(); $('chatBox').classList.remove('hidden'); $('chatIn').focus(); }
-function closeChat() { chatOpen = false; $('chatBox').classList.add('hidden'); $('chatIn').value = ''; $('chatIn').blur(); }
+function openChat() { if (!started) return; chatOpen = true; keys.clear(); $('chatBox').classList.remove('hidden'); setTimeout(() => $('chatIn').focus(), 0); }
+function closeChat() { chatOpen = false; $('chatBox').classList.add('hidden'); $('chatIn').value = ''; $('chatIn').blur(); keys.clear(); }
+function sendChatNow() {
+  const t = cleanText($('chatIn').value);
+  if (t) { if (net.sendChat(t)) showBubble(selfView, t); else toast('조금 천천히 말해 주세요'); }
+  closeChat();
+}
 $('chatIn').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.isComposing) {
-    const t = cleanText($('chatIn').value);
-    if (t) { if (net.sendChat(t)) showBubble(selfView, t); else toast('조금 천천히 말해 주세요'); }
-    closeChat();
-  }
+  e.stopPropagation();                                   // 이 Enter가 게임 쪽으로 전달돼 채팅창이 다시 열리던 문제
+  if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendChatNow(); }
+  else if (e.key === 'Escape') closeChat();
 });
+$('chatSend').addEventListener('pointerdown', e => { e.preventDefault(); sendChatNow(); });
+$('chatClose').addEventListener('pointerdown', e => { e.preventDefault(); closeChat(); });
+$('chatIn').addEventListener('blur', () => { setTimeout(() => { if (chatOpen && document.activeElement !== $('chatIn')) closeChat(); }, 150); });
 
 // ---------- 동작 ----------
 function jump() {
@@ -144,9 +154,21 @@ function setMode(m) {
   if (m && !me.onGround) return;
   me.mode = m; lastInput = performance.now();
   $('bSit').classList.toggle('on', m === 'sit'); $('bLie').classList.toggle('on', m === 'lie');
-  if (m === 'sit') { const e = sky.earthDir; me.yaw = Math.atan2(e.x, e.z); cam.yaw = me.yaw; }
-  if (m === 'lie') { cam.lookYaw = me.yaw; cam.lookPitch = 0.9; if (!progress.milestones.first_lie) { progress.milestones.first_lie = new Date().toISOString(); } toast('누워서 하늘을 봅니다. 드래그로 둘러보세요'); }
+  me.view = false;
+  const vb = $('viewBtn'); vb.classList.toggle('hidden', !m);
+  vb.textContent = m === 'sit' ? `🌍 지구 보기${isTouch ? '' : ' (V)'}` : `🌌 하늘 보기${isTouch ? '' : ' (V)'}`;
+  if (m === 'lie' && !progress.milestones.first_lie) progress.milestones.first_lie = new Date().toISOString();
+  if (m) toast(m === 'sit' ? '앉았습니다. "지구 보기"를 누르면 지구 쪽을 바라봅니다' : '누웠습니다. "하늘 보기"를 누르면 하늘을 올려다봅니다');
 }
+function toggleView() {
+  if (!me.mode) return;
+  me.view = !me.view;
+  if (me.view && me.mode === 'sit') { const e = sky.earthDir; me.yaw = Math.atan2(e.x, e.z); cam.yaw = me.yaw; }
+  if (me.view && me.mode === 'lie') { cam.lookYaw = me.yaw; cam.lookPitch = 0.9; }
+  const vb = $('viewBtn');
+  vb.textContent = me.view ? `↩ 원래 시점${isTouch ? '' : ' (V)'}` : (me.mode === 'sit' ? `🌍 지구 보기${isTouch ? '' : ' (V)'}` : `🌌 하늘 보기${isTouch ? '' : ' (V)'}`);
+}
+$('viewBtn').onclick = () => toggleView();
 const selfView = { tag: myTag, bubbleT: 0, signal: null };
 function doSignal(k) { startSignal(selfView, k); net.sendSignal(k); lastInput = performance.now(); }
 function startSignal(o, k) { o.signal = { key: k, t: 0 }; const s = SIGNALS.find(x => x.key === k); o.tag.querySelector('.sig').textContent = s ? s.emoji : ''; }
@@ -193,9 +215,65 @@ async function start() {
   myTag.querySelector('.nm').textContent = nick;
   updateHud(); toast('달에 내렸습니다. 정면 위를 보세요, 지구가 있습니다', 5);
   net.saveProgress(progress);
-  const ok = await net.join({ nickname: nick, suit_color: chosenColor });
+  if (!progress.milestones.guide_seen) { openGuide(0); progress.milestones.guide_seen = new Date().toISOString(); }
+  await connect();
+}
+async function connect() {
+  sessionStart = performance.now();
+  const ok = await net.join({ nickname: progress.nickname, suit_color: progress.suit_color });
   if (!ok) toast('다른 사람과 연결하지 못했습니다. 혼자서도 둘러볼 수 있습니다', 5);
 }
+let sessionStart = 0;
+
+// ---------- 안내(튜토리얼) ----------
+const GUIDE = [
+  { t: '어서 와요, 달 청소부', b: `오래전부터 사람들이 버린 위성 조각과 볼트가 달에 쌓였습니다.<br>쓰레기를 주워 팔고, 그 돈으로 망원경을 하나씩 바꾸며 <b>지구부터 해왕성까지</b> 차례로 바라보는 게임입니다.<br><br><span class="dim">지금은 0단계입니다. 달을 걷고, 앉고, 누워서 하늘을 볼 수 있습니다. 쓰레기 줍기와 상점은 다음 단계에서 열립니다.</span>` },
+  { t: '움직이기', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
+  { t: '쉬면서 바라보기', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
+  { t: '함께하기', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 가까이 있는 사람에게만 말풍선이 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
+];
+let guidePage = 0;
+function openGuide(i) { guidePage = i; keys.clear(); renderGuide(); $('guide').classList.remove('hidden'); }
+function closeGuide() { $('guide').classList.add('hidden'); }
+function renderGuide() {
+  const g = GUIDE[guidePage];
+  $('guideT').textContent = g.t; $('guideB').innerHTML = g.b;
+  $('guideDots').innerHTML = GUIDE.map((_, i) => `<i class="${i === guidePage ? 'on' : ''}"></i>`).join('');
+  $('guidePrev').style.visibility = guidePage ? 'visible' : 'hidden';
+  $('guideNext').textContent = guidePage === GUIDE.length - 1 ? '시작하기' : '다음';
+}
+$('guidePrev').onclick = () => { if (guidePage > 0) { guidePage--; renderGuide(); } };
+$('guideNext').onclick = () => { if (guidePage < GUIDE.length - 1) { guidePage++; renderGuide(); } else closeGuide(); };
+$('guideSkip').onclick = closeGuide;
+$('helpBtn').onclick = () => openGuide(0);
+
+// ---------- 떠나기 / 다시 내리기 ----------
+function modalOpen() { return !$('guide').classList.contains('hidden') || !$('leaveAsk').classList.contains('hidden') || !$('leftBox').classList.contains('hidden'); }
+function askLeave() { keys.clear(); $('leaveAsk').classList.remove('hidden'); }
+$('leaveBtn').onclick = askLeave;
+$('stayBtn').onclick = () => $('leaveAsk').classList.add('hidden');
+$('goBtn').onclick = () => leaveMoon('bye');
+async function leaveMoon(why) {
+  $('leaveAsk').classList.add('hidden');
+  if (!started) return;
+  started = false; keys.clear(); if (me.mode) setMode(null);
+  const sess = (performance.now() - sessionStart) / 1000;
+  await net.saveProgress(progress);
+  await net.leave();
+  for (const o of others.values()) { scene.remove(o.astro.group); o.tag.remove(); } others.clear();
+  roomNo = 0; roomCount = 1; updateHud();
+  $('leftT').textContent = why === 'lost' ? '연결이 끊겼습니다' : '달을 떠났습니다';
+  $('leftB').innerHTML = `이번에 머문 시간 <b>${fmtTime(sess)}</b><br>지금까지 모두 <b>${fmtTime(progress.play_seconds)}</b>`;
+  $('leftBox').classList.remove('hidden');
+}
+$('backBtn').onclick = async () => {
+  $('leftBox').classList.add('hidden');
+  started = true; lastInput = performance.now();
+  progress.milestones.last_join = new Date().toISOString();
+  toast('다시 달에 내렸습니다'); await connect();
+};
+// 창을 닫거나 새로고침할 때 브라우저 확인 창 (문구는 브라우저가 정함)
+addEventListener('beforeunload', e => { if (started) { net.saveProgress(progress); e.preventDefault(); e.returnValue = ''; } });
 
 // 저장: 1분마다, 창을 떠날 때
 setInterval(() => { if (started) net.saveProgress(progress); }, 60000);
@@ -208,7 +286,7 @@ const tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Ve
 function updateMe(dt) {
   // 입력 방향 (카메라 기준)
   let ix = 0, iz = 0;
-  if (!chatOpen && started) {
+  if (!chatOpen && started && !modalOpen()) {
     if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1;
     if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1;
     ix += stick.x; iz -= stick.y;
@@ -244,8 +322,8 @@ function stampStep(both) {
 }
 
 function updateCamera(dt) {
-  const head = tmp.copy(me.pos); head.y += 1.3;
-  if (me.mode === 'lie') {
+  const head = tmp.copy(me.pos); head.y += me.mode === 'lie' ? 0.5 : me.mode === 'sit' ? 0.9 : 1.3;
+  if (me.mode === 'lie' && me.view) {
     const eye = me.pos.clone(); eye.y += 0.55;
     camera.position.lerp(eye, Math.min(1, dt * 4));
     const dir = new THREE.Vector3(Math.sin(cam.lookYaw) * Math.cos(cam.lookPitch), Math.sin(cam.lookPitch), Math.cos(cam.lookYaw) * Math.cos(cam.lookPitch));
@@ -254,7 +332,7 @@ function updateCamera(dt) {
     return;
   }
   meAstro.group.visible = true;
-  if (me.mode === 'sit') {
+  if (me.mode === 'sit' && me.view) {
     // 앉은 뒷모습 너머로 지평선과 지구가 같이 보이게
     const f = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw));
     const want = me.pos.clone().addScaledVector(f, -4.2); want.y = Math.max(groundY(want.x, want.z) + 0.6, me.pos.y + 1.9);
@@ -312,7 +390,7 @@ function frame() {
     o.t += dt; animate(o.astro, o.state, o.t, dt, o.signal); tickView(o, dt);
     placeTag(o.tag, o.pos, o.state === ST.LIE ? 0.8 : 1.9, !!o.target);
   }
-  placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && me.mode !== 'lie');
+  placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
