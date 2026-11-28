@@ -1,0 +1,333 @@
+import * as THREE from 'three';
+import { VERSION, PLAY_RADIUS, GRAVITY, WALK, RUN, JUMP_V, SUIT_COLORS, SIGNALS } from './config.js';
+import { buildGround, buildRocks, groundY, Footprints } from './terrain.js';
+import { Sky } from './sky.js';
+import { makeAstronaut, animate, setSuitColor, ST } from './astronaut.js';
+import { Net, cleanText } from './net.js';
+
+const $ = id => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+
+// ---------- 렌더러·장면 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
+const PR = Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2);
+renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000002);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 5000);
+
+const sky = new Sky(scene); sky.stars.material.uniforms.uPx.value = PR;
+scene.add(buildGround()); scene.add(buildRocks());
+const steps = new Footprints(scene);
+
+const ambient = new THREE.AmbientLight(0x9aa6c8, 0.4); scene.add(ambient);
+const sunLight = new THREE.DirectionalLight(0xfff4e6, 2.2); sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+Object.assign(sunLight.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 200 }); sunLight.shadow.bias = -0.0005;
+scene.add(sunLight, sunLight.target);
+const earthshine = new THREE.DirectionalLight(0x8fb4ff, 0.45); scene.add(earthshine, earthshine.target);
+
+// 착륙 광장: 작은 착륙선 (리스폰 표시)
+(function lander() {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xd9c27a, roughness: 0.6, metalness: 0.3 }), d = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.8 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 1.1, 8), m); body.position.y = 1.6; g.add(body);
+  const top = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.9, 8), d); top.position.y = 2.6; g.add(top);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6), d); leg.position.set(Math.cos(a) * 1.25, 0.75, Math.sin(a) * 1.25); leg.rotation.z = Math.cos(a) * 0.4; leg.rotation.x = -Math.sin(a) * 0.4; g.add(leg); }
+  g.position.set(-6, groundY(-6, -4), -4); g.rotation.z = 0.12; // 살짝 기울어진 '추락' 착륙선
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); scene.add(g);
+})();
+
+// ---------- 나 ----------
+const me = { pos: new THREE.Vector3(0, 0, 4), vel: new THREE.Vector3(), yaw: Math.PI, state: ST.IDLE, onGround: true, mode: null, signal: null, runToggle: false, stepAcc: 0, stepSide: 1 };
+me.pos.y = groundY(me.pos.x, me.pos.z);
+const meAstro = makeAstronaut(SUIT_COLORS[0]); scene.add(meAstro.group);
+
+let progress = null, startedAt = 0, lastInput = performance.now();
+const net = new Net();
+
+// ---------- 다른 사람 ----------
+const others = new Map(); // id -> {astro, target, yaw, state, signal, tag, bubbleT}
+const tags = $('tags');
+function makeTag(name) { const d = document.createElement('div'); d.className = 'tag'; d.innerHTML = '<div class="sig"></div><div class="bub hidden"></div><div class="nm"></div>'; d.querySelector('.nm').textContent = name; tags.appendChild(d); return d; }
+const myTag = makeTag('');
+net.on('join', p => {
+  const a = makeAstronaut(p.c); scene.add(a.group);
+  others.set(p.id, { astro: a, pos: new THREE.Vector3(0, -50, 0), target: null, yaw: 0, state: ST.IDLE, signal: null, tag: makeTag(p.n), bubbleT: 0, t: 0 });
+  toast(`${p.n} 님이 달에 내렸습니다`);
+});
+net.on('leave', p => { const o = others.get(p.id); if (!o) return; scene.remove(o.astro.group); o.tag.remove(); others.delete(p.id); });
+net.on('move', m => {
+  const o = others.get(m.i); if (!o || !Array.isArray(m.p)) return;
+  const v = new THREE.Vector3(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0);
+  if (!o.target) o.pos.copy(v); o.target = v; o.yaw = +m.r || 0; o.state = m.s | 0;
+});
+net.on('signal', s => { const o = others.get(s.i); if (o && SIGNALS.some(x => x.key === s.k)) startSignal(o, s.k); });
+net.on('chat', c => { const o = others.get(c.i); if (!o || !c.text) return; if (o.pos.distanceTo(me.pos) < 45) showBubble(o, c.text); });
+net.on('count', n => { roomCount = n; updateHud(); });
+net.on('room', r => { roomNo = r; updateHud(); });
+net.on('status', s => { if (s === 'closed') toast('연결이 끊겼습니다. 새로고침하면 다시 들어옵니다'); });
+let roomNo = 0, roomCount = 1;
+
+// ---------- 입력 ----------
+const keys = new Set(); let chatOpen = false;
+addEventListener('keydown', e => {
+  if (chatOpen) { if (e.key === 'Escape') closeChat(); return; }
+  if (!started) return;
+  if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
+  const k = e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
+  if (k === ' ') { e.preventDefault(); jump(); }
+  if (k === 'c') toggleMode('sit');
+  if (k === 'z') toggleMode('lie');
+  if ('12345'.includes(k)) doSignal(SIGNALS[+k - 1].key);
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+// 시점 드래그 (마우스 / 터치 오른쪽 절반)
+const cam = { yaw: Math.PI, pitch: 0.16, dist: 7, lookYaw: 0, lookPitch: 0.9 };
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (isTouch && e.clientX < innerWidth * 0.4) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  const s = isTouch ? 0.006 : 0.005;
+  if (me.mode === 'lie') { cam.lookYaw -= dx * s; cam.lookPitch = THREE.MathUtils.clamp(cam.lookPitch + dy * s, 0.05, 1.5); }
+  else { cam.yaw -= dx * s; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * s, -0.15, 1.2); }
+  lastInput = performance.now();
+});
+renderer.domElement.addEventListener('pointerup', () => { drag = null; });
+renderer.domElement.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 3, 16); }, { passive: true });
+
+// 모바일 조이스틱
+const stick = { x: 0, y: 0, id: null };
+(function joystick() {
+  const el = $('stick'), knob = $('knob');
+  const set = (e) => { const r = el.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 36}px, ${y * 36}px)`; lastInput = performance.now(); };
+  el.addEventListener('pointerdown', e => { stick.id = e.pointerId; el.setPointerCapture(e.pointerId); set(e); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === stick.id) set(e); });
+  const end = () => { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  $('bJump').onclick = () => jump();
+  $('bRun').onclick = () => { me.runToggle = !me.runToggle; $('bRun').classList.toggle('on', me.runToggle); };
+  $('bSit').onclick = () => toggleMode('sit');
+  $('bLie').onclick = () => toggleMode('lie');
+})();
+
+// 수신호 메뉴·채팅
+const sigMenu = $('sigMenu');
+SIGNALS.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${isTouch ? '' : (i + 1) + '. '}${s.emoji} ${s.label}`; b.onclick = () => { doSignal(s.key); sigMenu.classList.add('hidden'); }; sigMenu.appendChild(b); });
+$('sigBtn').onclick = () => sigMenu.classList.toggle('hidden');
+$('chatBtn').onclick = () => openChat();
+function openChat() { chatOpen = true; keys.clear(); $('chatBox').classList.remove('hidden'); $('chatIn').focus(); }
+function closeChat() { chatOpen = false; $('chatBox').classList.add('hidden'); $('chatIn').value = ''; $('chatIn').blur(); }
+$('chatIn').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    const t = cleanText($('chatIn').value);
+    if (t) { if (net.sendChat(t)) showBubble(selfView, t); else toast('조금 천천히 말해 주세요'); }
+    closeChat();
+  }
+});
+
+// ---------- 동작 ----------
+function jump() {
+  if (!started) return;
+  if (me.mode) { setMode(null); return; }
+  if (!me.onGround) return;
+  me.vel.y = JUMP_V * (isRunning() ? 1.12 : 1); me.onGround = false; progress.jumps++;
+  lastInput = performance.now();
+}
+function isRunning() { return keys.has('shift') || me.runToggle; }
+function toggleMode(m) { setMode(me.mode === m ? null : m); }
+function setMode(m) {
+  if (m && !me.onGround) return;
+  me.mode = m; lastInput = performance.now();
+  $('bSit').classList.toggle('on', m === 'sit'); $('bLie').classList.toggle('on', m === 'lie');
+  if (m === 'sit') { const e = sky.earthDir; me.yaw = Math.atan2(e.x, e.z); cam.yaw = me.yaw; }
+  if (m === 'lie') { cam.lookYaw = me.yaw; cam.lookPitch = 0.9; if (!progress.milestones.first_lie) { progress.milestones.first_lie = new Date().toISOString(); } toast('누워서 하늘을 봅니다. 드래그로 둘러보세요'); }
+}
+const selfView = { tag: myTag, bubbleT: 0, signal: null };
+function doSignal(k) { startSignal(selfView, k); net.sendSignal(k); lastInput = performance.now(); }
+function startSignal(o, k) { o.signal = { key: k, t: 0 }; const s = SIGNALS.find(x => x.key === k); o.tag.querySelector('.sig').textContent = s ? s.emoji : ''; }
+function showBubble(o, text) { const b = o.tag.querySelector('.bub'); b.textContent = text; b.classList.remove('hidden'); o.bubbleT = 6; }
+
+// ---------- 화면 정보 ----------
+let toastT = 0;
+function toast(msg, sec = 3) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); t.style.opacity = 1; toastT = sec; }
+function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : `${m}분`; }
+function updateHud() {
+  if (!progress) return;
+  $('hudL').textContent = `${progress.nickname} · ${roomNo ? `달 ${roomNo}구역 · ${roomCount}명` : '혼자 있는 달'}`;
+  $('hudR').textContent = `플레이 ${fmtTime(progress.play_seconds)}`;
+}
+
+// ---------- 시작 화면 ----------
+let started = false, chosenColor = SUIT_COLORS[0];
+(function intro() {
+  const sw = $('swatches');
+  SUIT_COLORS.forEach((c, i) => { const d = document.createElement('div'); d.className = 'sw' + (i ? '' : ' on'); d.style.background = c; d.onclick = () => { chosenColor = c; [...sw.children].forEach(x => x.classList.remove('on')); d.classList.add('on'); setSuitColor(meAstro, c); }; sw.appendChild(d); });
+  $('start').onclick = start;
+  $('nick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) start(); });
+  // 이전 기록 불러오기
+  $('start').disabled = true; $('introMsg').textContent = '기록을 확인하는 중…';
+  net.login().then(async authed => {
+    const prev = await net.loadProgress();
+    if (prev?.nickname) { $('nick').value = prev.nickname; }
+    if (prev?.suit_color) { const i = SUIT_COLORS.indexOf(prev.suit_color); if (i >= 0) sw.children[i].click(); }
+    progress = { nickname: '', suit_color: chosenColor, money: 0, scope_level: 1, play_seconds: 0, active_seconds: 0, lie_seconds: 0, jumps: 0, milestones: {}, ...(prev || {}) };
+    $('introMsg').textContent = authed ? (prev ? `다시 왔군요. 지금까지 ${fmtTime(progress.play_seconds)} 머물렀습니다` : '') : '기록은 이 기기에만 저장됩니다';
+    $('start').disabled = false;
+  });
+})();
+
+async function start() {
+  if (started || !progress) return;
+  const nick = cleanText($('nick').value).replace(/\*/g, '').slice(0, 12) || '달 청소부';
+  progress.nickname = nick; progress.suit_color = chosenColor;
+  if (!progress.milestones.first_join) progress.milestones.first_join = new Date().toISOString();
+  progress.milestones.last_join = new Date().toISOString();
+  started = true; startedAt = performance.now();
+  $('intro').classList.add('hidden'); $('hud').classList.remove('hidden'); $('sideBtns').classList.remove('hidden');
+  if (isTouch) $('mobile').classList.remove('hidden'); else { $('hint').classList.remove('hidden'); setTimeout(() => $('hint').classList.add('hidden'), 20000); }
+  myTag.querySelector('.nm').textContent = nick;
+  updateHud(); toast('달에 내렸습니다. 정면 위를 보세요, 지구가 있습니다', 5);
+  net.saveProgress(progress);
+  const ok = await net.join({ nickname: nick, suit_color: chosenColor });
+  if (!ok) toast('다른 사람과 연결하지 못했습니다. 혼자서도 둘러볼 수 있습니다', 5);
+}
+
+// 저장: 1분마다, 창을 떠날 때
+setInterval(() => { if (started) net.saveProgress(progress); }, 60000);
+addEventListener('visibilitychange', () => { if (document.hidden && started) net.saveProgress(progress); });
+
+// ---------- 매 프레임 ----------
+const clock = new THREE.Clock(); let t = 0, sendT = 0, lastSent = { x: 0, z: 0, r: 0, s: -1 }, hbT = 0;
+const tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
+
+function updateMe(dt) {
+  // 입력 방향 (카메라 기준)
+  let ix = 0, iz = 0;
+  if (!chatOpen && started) {
+    if (keys.has('w') || keys.has('arrowup')) iz += 1; if (keys.has('s') || keys.has('arrowdown')) iz -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) ix -= 1; if (keys.has('d') || keys.has('arrowright')) ix += 1;
+    ix += stick.x; iz -= stick.y;
+  }
+  const mag = Math.min(1, Math.hypot(ix, iz));
+  if (mag > 0.15 && me.mode) setMode(null);
+  fwd.set(Math.sin(cam.yaw), 0, Math.cos(cam.yaw)); right.set(-fwd.z, 0, fwd.x);
+  const want = tmp.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
+  if (want.lengthSq() > 1e-4) want.normalize();
+  const speed = (isRunning() ? RUN : WALK) * mag;
+  const ctrl = me.onGround ? 8 : 1.2;                       // 공중에서는 방향을 조금만 틀 수 있음
+  me.vel.x += (want.x * speed - me.vel.x) * Math.min(1, ctrl * dt);
+  me.vel.z += (want.z * speed - me.vel.z) * Math.min(1, ctrl * dt);
+  if (mag > 0.15) { const target = Math.atan2(want.x, want.z); let d = target - me.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); me.yaw += d * Math.min(1, dt * 10); }
+  me.vel.y -= GRAVITY * dt;
+  me.pos.addScaledVector(me.vel, dt);
+  // 갈 수 있는 범위
+  const r = Math.hypot(me.pos.x, me.pos.z);
+  if (r > PLAY_RADIUS) { me.pos.x *= PLAY_RADIUS / r; me.pos.z *= PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
+  const gy = groundY(me.pos.x, me.pos.z);
+  if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) stampStep(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
+  else if (me.pos.y > gy + 0.05) me.onGround = false;
+  // 상태
+  const hs = Math.hypot(me.vel.x, me.vel.z);
+  me.state = me.mode === 'sit' ? ST.SIT : me.mode === 'lie' ? ST.LIE : !me.onGround ? ST.AIR : hs > 4 ? ST.RUN : hs > 0.4 ? ST.WALK : ST.IDLE;
+  if (me.state === ST.RUN && me.onGround) { me.vel.y = 1.1; me.onGround = false; }   // 캥거루처럼 통통
+  if (me.onGround && hs > 0.4) { me.stepAcc += hs * dt; if (me.stepAcc > 0.6) { me.stepAcc = 0; stampStep(false); } }
+}
+function stampStep(both) {
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw);
+  const put = side => steps.add(me.pos.x + c * 0.16 * side, me.pos.z - s * 0.16 * side, me.yaw);
+  if (both) { put(1); put(-1); } else { put(me.stepSide); me.stepSide *= -1; }
+}
+
+function updateCamera(dt) {
+  const head = tmp.copy(me.pos); head.y += 1.3;
+  if (me.mode === 'lie') {
+    const eye = me.pos.clone(); eye.y += 0.55;
+    camera.position.lerp(eye, Math.min(1, dt * 4));
+    const dir = new THREE.Vector3(Math.sin(cam.lookYaw) * Math.cos(cam.lookPitch), Math.sin(cam.lookPitch), Math.cos(cam.lookYaw) * Math.cos(cam.lookPitch));
+    camera.lookAt(camera.position.clone().add(dir));
+    meAstro.group.visible = false;
+    return;
+  }
+  meAstro.group.visible = true;
+  if (me.mode === 'sit') {
+    // 앉은 뒷모습 너머로 지평선과 지구가 같이 보이게
+    const f = new THREE.Vector3(Math.sin(cam.yaw), 0, Math.cos(cam.yaw));
+    const want = me.pos.clone().addScaledVector(f, -4.2); want.y = Math.max(groundY(want.x, want.z) + 0.6, me.pos.y + 1.9);
+    camera.position.lerp(want, Math.min(1, dt * 3));
+    const aim = camera.position.clone().add(f.clone().multiplyScalar(Math.cos(0.24)).setY(Math.sin(0.24)));
+    camera.lookAt(aim);
+    return;
+  }
+  const off = new THREE.Vector3(-Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)).multiplyScalar(cam.dist);
+  const want = head.clone().add(off);
+  const gy = groundY(want.x, want.z) + 0.4; if (want.y < gy) want.y = gy;
+  camera.position.lerp(want, Math.min(1, dt * 6));
+  camera.lookAt(head.clone().setY(head.y + 1.6));
+}
+
+function sendState(dt) {
+  if (!net.online) return;
+  sendT += dt; hbT += dt;
+  const yaw = Math.round(me.yaw * 100) / 100;
+  const moved = Math.abs(me.pos.x - lastSent.x) + Math.abs(me.pos.z - lastSent.z) > 0.05 || Math.abs(yaw - lastSent.r) > 0.05 || me.state !== lastSent.s || !me.onGround;
+  if ((moved && sendT > 0.2) || hbT > 3) {
+    net.sendMove({ p: [+me.pos.x.toFixed(2), +me.pos.y.toFixed(2), +me.pos.z.toFixed(2)], r: yaw, s: me.state });
+    lastSent = { x: me.pos.x, z: me.pos.z, r: yaw, s: me.state }; sendT = 0; hbT = 0;
+  }
+}
+
+const proj = new THREE.Vector3();
+function placeTag(tagEl, pos, h, visible) {
+  proj.copy(pos); proj.y += h; proj.project(camera);
+  const on = visible && proj.z < 1 && Math.abs(proj.x) < 1.2 && Math.abs(proj.y) < 1.2;
+  tagEl.style.display = on ? '' : 'none';
+  if (on) tagEl.style.transform = `translate(-50%,-100%) translate(${(proj.x + 1) / 2 * innerWidth}px, ${(1 - proj.y) / 2 * innerHeight}px)`, tagEl.style.left = '0', tagEl.style.top = '0';
+}
+function tickView(o, dt) {
+  if (o.signal) { o.signal.t += dt; if (o.signal.t > 2.2) { o.signal = null; o.tag.querySelector('.sig').textContent = ''; } }
+  if (o.bubbleT > 0) { o.bubbleT -= dt; if (o.bubbleT <= 0) o.tag.querySelector('.bub').classList.add('hidden'); }
+}
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05); t += dt;
+  if (started) {
+    updateMe(dt);
+    progress.play_seconds += dt;
+    if (performance.now() - lastInput < 10000) progress.active_seconds += dt;
+    if (me.mode === 'lie') progress.lie_seconds += dt;
+    sendState(dt);
+    if (Math.floor(t) !== Math.floor(t - dt)) updateHud();
+  }
+  meAstro.group.position.copy(me.pos); meAstro.group.rotation.y = me.yaw;
+  animate(meAstro, me.state, t, dt, selfView.signal); tickView(selfView, dt);
+  for (const o of others.values()) {
+    if (o.target) o.pos.lerp(o.target, Math.min(1, dt * 8));
+    o.astro.group.position.copy(o.pos);
+    let d = o.yaw - o.astro.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.astro.group.rotation.y += d * Math.min(1, dt * 8);
+    o.t += dt; animate(o.astro, o.state, o.t, dt, o.signal); tickView(o, dt);
+    placeTag(o.tag, o.pos, o.state === ST.LIE ? 0.8 : 1.9, !!o.target);
+  }
+  placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && me.mode !== 'lie');
+  updateCamera(dt);
+  // 하늘·빛
+  sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
+  const sunUp = THREE.MathUtils.smoothstep(sky.sunDir.y, -0.04, 0.12);
+  sunLight.intensity = 2.3 * sunUp; sunLight.visible = sunUp > 0.01;
+  sunLight.target.position.copy(me.pos); sunLight.position.copy(me.pos).addScaledVector(sky.sunDir, 80);
+  earthshine.target.position.copy(me.pos); earthshine.position.copy(me.pos).addScaledVector(sky.earthDir, 80);
+  earthshine.intensity = 0.35 + 0.35 * (1 - sunUp); ambient.intensity = 0.38 + 0.12 * (1 - sunUp);
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+// 시작 전 배경: 착륙 광장에서 지구 쪽 바라보기
+cam.yaw = Math.atan2(sky.earthDir.x, sky.earthDir.z);
+me.yaw = cam.yaw;
+window.__p91 = { version: VERSION, me, sky, net };
+frame();

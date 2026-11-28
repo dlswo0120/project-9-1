@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Project 9+1</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🌙%3C/text%3E%3C/svg%3E">
+<meta name="description" content="달에서 쓰레기를 줍고, 누워서 지구와 행성을 바라보는 작은 우주 게임">
+<style>
+  :root { --ink:#eef2ff; --sub:#a9b3cf; --panel:rgba(14,18,32,.72); --line:rgba(255,255,255,.14); --accent:#ffd27a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:#000; color:var(--ink); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; overflow:hidden; }
+  canvas { display:block; touch-action:none; }
+  .hidden { display:none !important; }
+  #intro { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:radial-gradient(ellipse at 50% 30%, rgba(30,40,80,.55), rgba(0,0,0,.85)); z-index:20; padding:20px; }
+  .card { width:min(360px, 100%); background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:26px 22px; backdrop-filter: blur(8px); text-align:center; }
+  .card h1 { margin:0 0 4px; font-size:30px; letter-spacing:.02em; }
+  .card h1 span { color:var(--accent); }
+  .card p { margin:0 0 20px; color:var(--sub); font-size:14px; line-height:1.5; }
+  .card label { display:block; text-align:left; font-size:13px; color:var(--sub); margin:12px 0 6px; }
+  .card input { width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.06); color:var(--ink); font-size:16px; outline:none; }
+  .swatches { display:flex; gap:10px; justify-content:flex-start; }
+  .sw { width:34px; height:34px; border-radius:50%; border:2px solid transparent; cursor:pointer; }
+  .sw.on { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,210,122,.25); }
+  .btn { margin-top:22px; width:100%; padding:13px; border:0; border-radius:12px; background:var(--accent); color:#1a1405; font-weight:700; font-size:16px; cursor:pointer; }
+  .btn:disabled { opacity:.5; }
+  #introMsg { margin-top:12px; font-size:12px; color:var(--sub); min-height:16px; }
+  #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; z-index:5; font-size:13px; }
+  .pill { background:var(--panel); border:1px solid var(--line); padding:7px 12px; border-radius:999px; backdrop-filter: blur(6px); }
+  #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); font-size:12px; color:var(--sub); background:var(--panel); padding:7px 12px; border-radius:999px; border:1px solid var(--line); z-index:5; white-space:nowrap; }
+  #toast { position:fixed; top:56px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:9px 14px; border-radius:12px; font-size:13px; z-index:8; transition:opacity .4s; }
+  #tags { position:fixed; inset:0; pointer-events:none; z-index:3; }
+  .tag { position:absolute; transform:translate(-50%,-100%); text-align:center; white-space:nowrap; }
+  .tag .nm { font-size:12px; color:#fff; text-shadow:0 1px 3px #000; }
+  .tag .bub { display:inline-block; max-width:220px; white-space:normal; background:rgba(255,255,255,.92); color:#111; font-size:13px; padding:6px 10px; border-radius:12px; margin-bottom:4px; }
+  .tag .sig { font-size:22px; }
+  #chatBox { position:fixed; left:50%; bottom:58px; transform:translateX(-50%); width:min(420px, 92vw); z-index:9; }
+  #chatBox input { width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:rgba(10,14,26,.9); color:var(--ink); font-size:16px; outline:none; }
+  #sigMenu { position:fixed; right:12px; bottom:200px; display:flex; flex-direction:column; gap:6px; z-index:9; }
+  #sigMenu button, .mbtn { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:13px; cursor:pointer; backdrop-filter: blur(6px); }
+  #sideBtns { position:fixed; right:12px; top:52px; display:flex; flex-direction:column; gap:6px; z-index:6; }
+  #mobile { position:fixed; inset:0; pointer-events:none; z-index:4; }
+  #stick { position:absolute; left:calc(22px + env(safe-area-inset-left)); bottom:calc(26px + env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.07); border:1px solid var(--line); pointer-events:auto; touch-action:none; }
+  #knob { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:rgba(255,255,255,.28); }
+  #acts { position:absolute; right:calc(16px + env(safe-area-inset-right)); bottom:calc(24px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 64px); gap:10px; pointer-events:auto; }
+  #acts button { width:64px; height:64px; border-radius:50%; background:var(--panel); border:1px solid var(--line); color:var(--ink); font-size:13px; }
+  #acts button.on { border-color:var(--accent); color:var(--accent); }
+</style>
+</head>
+<body>
+<div id="intro">
+  <div class="card">
+    <h1>Project <span>9+1</span></h1>
+    <p>쓰레기가 굴러다니는 작은 달.<br>여기서부터 지구가 보입니다.</p>
+    <label for="nick">닉네임 (12자까지)</label>
+    <input id="nick" maxlength="12" autocomplete="off" placeholder="달 청소부">
+    <label>우주복 색</label>
+    <div class="swatches" id="swatches"></div>
+    <button class="btn" id="start">달에 내리기</button>
+    <div id="introMsg"></div>
+  </div>
+</div>
+<div id="hud" class="hidden"><div class="pill" id="hudL">-</div><div class="pill" id="hudR">-</div></div>
+<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button></div>
+<div id="sigMenu" class="hidden"></div>
+<div id="tags"></div>
+<div id="toast" class="hidden"></div>
+<div id="chatBox" class="hidden"><input id="chatIn" maxlength="60" placeholder="가까이 있는 사람에게 말하기 (Enter)"></div>
+<div id="hint" class="hidden">WASD 이동 · Shift 달리기 · Space 점프 · C 앉기 · Z 눕기 · 1~5 수신호 · Enter 채팅 · 마우스 드래그 시점</div>
+<div id="mobile" class="hidden">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
