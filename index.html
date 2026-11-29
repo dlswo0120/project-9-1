@@ -25,6 +25,25 @@
   .btn { margin-top:22px; width:100%; padding:13px; border:0; border-radius:12px; background:var(--accent); color:#1a1405; font-weight:700; font-size:16px; cursor:pointer; }
   .btn:disabled { opacity:.5; }
   #introMsg { margin-top:12px; font-size:12px; color:var(--sub); min-height:16px; }
+  #status { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:12px; width:236px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; font-size:12.5px; z-index:5; backdrop-filter: blur(6px); pointer-events:none; }
+  .st-top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .st-top b { font-size:14px; } .st-top span { color:var(--sub); font-size:11.5px; }
+  .st-row { display:flex; align-items:center; gap:8px; margin-top:4px; }
+  .st-row .lbl { width:38px; color:var(--sub); flex:none; }
+  .st-row .bar { flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,.12); overflow:hidden; }
+  .st-row .bar i { display:block; height:100%; width:100%; background:#7fe0a0; border-radius:99px; transition:width .25s; }
+  .st-row .bar i.mid { background:#ffd27a; } .st-row .bar i.low { background:#ff8a7a; }
+  .st-row .num { width:24px; text-align:right; color:var(--sub); }
+  @media (pointer: coarse) { #toast { top:auto; bottom:calc(170px + env(safe-area-inset-bottom)); width:max-content; max-width:86vw; text-align:center; } }
+  @media (pointer: coarse) { #status { width:200px; font-size:11.5px; padding:8px 10px; } }
+  #keys { position:fixed; left:12px; bottom:12px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px 10px; font-size:12px; color:var(--ink); z-index:5; backdrop-filter: blur(6px); }
+  #keys .kl div { margin-top:5px; color:var(--sub); } #keys .kl div:first-child { margin-top:2px; }
+  #keys kbd { display:inline-block; min-width:18px; padding:1px 5px; margin-right:2px; border:1px solid rgba(255,255,255,.25); border-bottom-width:2px; border-radius:5px; font:11px system-ui, sans-serif; color:var(--ink); text-align:center; }
+  #keysFold { display:block; margin-left:auto; background:none; border:0; color:var(--sub); font-size:11px; cursor:pointer; padding:0; }
+  #keys.folded .kl { display:none; }
+  #ver { position:fixed; right:10px; bottom:6px; font-size:10.5px; color:rgba(255,255,255,.35); z-index:5; pointer-events:none; }
+  .modal.space { background:transparent; align-items:flex-end; padding-bottom:12vh; }
+  .modal.space .card { background:rgba(10,14,28,.62); }
   #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; z-index:5; font-size:13px; }
   .pill { background:var(--panel); border:1px solid var(--line); padding:7px 12px; border-radius:999px; backdrop-filter: blur(6px); }
   #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); font-size:12px; color:var(--sub); background:var(--panel); padding:7px 12px; border-radius:999px; border:1px solid var(--line); z-index:5; white-space:nowrap; }
@@ -84,22 +103,36 @@
     <div style="margin-top:14px;font-size:10.5px;color:#6f7896;line-height:1.5">지구 사진: Solar System Scope (CC BY 4.0, NASA 자료 기반)</div>
   </div>
 </div>
-<div id="hud" class="hidden"><div class="pill" id="hudL">-</div><div class="pill" id="hudR">-</div></div>
+<div id="status" class="hidden">
+  <div class="st-top"><b id="stName">-</b><span id="stRoom">-</span></div>
+  <div class="st-row"><span class="lbl">상태</span><span id="stState">-</span></div>
+  <div class="st-row"><span class="lbl">위치</span><span id="stPlace">-</span></div>
+  <div class="st-row"><span class="lbl">체력</span><div class="bar"><i id="stHp"></i></div><span id="stHpN" class="num">100</span></div>
+  <div class="st-row"><span class="lbl">플레이</span><span id="stTime">-</span></div>
+</div>
+<div id="keys" class="hidden"><button id="keysFold">접기 ▼</button><div class="kl">
+  <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기</div>
+  <div><kbd>Shift</kbd> 달리기 <kbd>Space</kbd> 점프</div>
+  <div><kbd>C</kbd> 앉기 <kbd>Z</kbd> 눕기 <kbd>V</kbd> 바라보기</div>
+  <div><kbd>1</kbd>~<kbd>5</kbd> 수신호 <kbd>Enter</kbd> 채팅</div>
+  <div>드래그 시점 · 휠 거리 · <kbd>H</kbd> 안내 · <kbd>Esc</kbd> 떠나기</div>
+</div></div>
+<div id="ver"></div>
 <div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="helpBtn">? 안내</button><button class="mbtn" id="gfxBtn">그래픽</button><button class="mbtn" id="leaveBtn">떠나기</button></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
 <div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
 <div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
-<div id="leftBox" class="modal hidden"><div class="card" style="text-align:center"><h2 id="leftT">달을 떠났습니다</h2><div class="body" id="leftB" style="min-height:0"></div><div class="row"><button class="main" id="backBtn">다시 내리기</button></div></div></div>
+<div id="leftBox" class="modal space hidden"><div class="card" style="text-align:center"><h2 id="leftT">달을 떠났습니다</h2><div class="body" id="leftB" style="min-height:0"></div><div class="row"><button class="main" id="backBtn">다시 내리기</button></div></div></div>
 <div id="sigMenu" class="hidden"></div>
 <div id="qMenu" class="hidden"></div>
 <div id="tags"></div>
 <div id="toast" class="hidden"></div>
 <div id="chatBox" class="hidden"><input id="chatIn" maxlength="60" enterkeyhint="send" placeholder="가까이 있는 사람에게 말하기"><button id="chatSend">보내기</button><button id="chatClose">✕</button></div>
-<div id="hint" class="hidden">WASD 이동 · Shift 달리기 · Space 점프 · C 앉기 · Z 눕기 · V 바라보기 · 1~5 수신호 · Enter 채팅 · H 안내 · Esc 떠나기</div>
+
 <div id="mobile" class="hidden">
   <div id="stick"><div id="knob"></div></div>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.1.2"></script>
+<script type="module" src="./app.js?v=0.1.3"></script>
 </body>
 </html>

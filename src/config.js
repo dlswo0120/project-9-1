@@ -1,5 +1,5 @@
 // Project 9+1 설정
-export const VERSION = '0.1.2 (0단계, 그래픽 개선)';
+export const VERSION = '0.1.3';
 export const SUPABASE_URL = 'https://lqedemhftafkgnlxnwzo.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_-6p7058wcdRv_iQw0pnh6Q_BYHOSEiG';
 
