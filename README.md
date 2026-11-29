@@ -7,4 +7,4 @@
 - 수정 후 빌드: `npm install` → `npx esbuild src/main.js --bundle --format=esm --minify --outfile=app.js`
 
 ## 크레딧
-- 지구 낮·밤·구름 사진: [Solar System Scope](https://www.solarsystemscope.com/textures/) — CC BY 4.0 (NASA 자료 기반)
+- 지구·태양·행성·토성 고리·은하수 사진: [Solar System Scope](https://www.solarsystemscope.com/textures/) — CC BY 4.0 (NASA 자료 기반)
