@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { VERSION, PLAY_RADIUS, GRAVITY, WALK, RUN, JUMP_V, SUIT_COLORS, SIGNALS } from './config.js';
+import { VERSION, PLAY_RADIUS, PLAY_CENTER, GRAVITY, WALK, RUN, JUMP_V, SUIT_COLORS, SIGNALS } from './config.js';
+import { buildVillageMarkers, whereAmI } from './villages.js';
+import { VILLAGES as VILLAGE_LIST } from './config.js';
+import { MiniMap, FullMap } from './map.js';
+import { normInventory, renderInventory, pouchSummary } from './inventory.js';
 import { buildGround, buildRocks, groundY, Footprints } from './terrain.js';
 import { Sky } from './sky.js';
 import { makeAstronaut, animate, setSuitColor, ST } from './astronaut.js';
@@ -22,7 +26,7 @@ scene.environment = makeEnvironment(renderer); scene.environmentIntensity = 0.6;
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 5000);
 
 const sky = new Sky(scene); sky.stars.material.uniforms.uPx.value = PR;
-scene.add(buildGround()); scene.add(buildRocks());
+scene.add(buildGround()); scene.add(buildRocks()); buildVillageMarkers(scene);
 const steps = new Footprints(scene);
 
 const ambient = new THREE.AmbientLight(0x9aa6c8, 0.4); scene.add(ambient);
@@ -78,7 +82,9 @@ const keys = new Set(); let chatOpen = false;
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 글자 입력 중에는 게임 조작 안 함
   if (chatOpen) { if (e.key === 'Escape') closeChat(); else $('chatIn').focus(); return; }   // 창은 열렸는데 글자가 밖으로 새면 입력창으로 되돌림
-  if (e.key === 'Escape') { if (!$('guide').classList.contains('hidden')) closeGuide(); else if (started) askLeave(); return; }
+  if (e.key === 'Escape') { if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
+  if (started && (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') && !isOpen('guide')) { togglePanel('mapFull'); return; }
+  if (started && (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') && !isOpen('guide')) { togglePanel('inv'); return; }
   if (!started || modalOpen()) return;
   if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
   const k = e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
@@ -183,13 +189,7 @@ let toastT = 0;
 function toast(msg, sec = 3) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); t.style.opacity = 1; toastT = sec; }
 function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}시간 ${m}분` : `${m}분`; }
 const STATE_NAME = ['서 있음', '걷는 중', '달리는 중', '공중에 떠 있음', '앉아서 쉬는 중', '누워서 쉬는 중'];
-function placeName() {
-  const r = Math.hypot(me.pos.x, me.pos.z);
-  if (r < 22) return '동쪽 마을 · 착륙 광장';
-  const a = Math.atan2(me.pos.x, -me.pos.z) * 180 / Math.PI;     // -z 방향(지구 쪽)을 북쪽으로
-  const dirs = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
-  return `착륙 광장에서 ${dirs[Math.round(((a + 360) % 360) / 45) % 8]}쪽 ${Math.round(r)}m`;
-}
+function placeName() { return whereAmI(me.pos.x, me.pos.z); }
 function updateHud() {
   if (!progress) return;
   $('stName').textContent = progress.nickname;
@@ -197,6 +197,7 @@ function updateHud() {
   $('stState').textContent = me.tired && me.state !== ST.SIT && me.state !== ST.LIE ? '숨이 참' : STATE_NAME[me.state] || '-';
   $('stPlace').textContent = placeName();
   $('stTime').textContent = fmtTime(progress.play_seconds);
+  $('stPouch').textContent = pouchSummary(progress.inventory);
 }
 function updateHp(dt) {
   const rate = me.running ? -7 : ({ [ST.IDLE]: 2, [ST.WALK]: 0.5, [ST.RUN]: -7, [ST.AIR]: 0, [ST.SIT]: 7, [ST.LIE]: 12 }[me.state] ?? 0);   // 캥거루 달리기는 대부분 공중이라 '달리려는 중'으로 셈
@@ -221,6 +222,7 @@ let started = false, chosenColor = SUIT_COLORS[0];
     if (prev?.nickname) { $('nick').value = prev.nickname; }
     if (prev?.suit_color) { const i = SUIT_COLORS.indexOf(prev.suit_color); if (i >= 0) sw.children[i].click(); }
     progress = { nickname: '', suit_color: chosenColor, money: 0, scope_level: 1, play_seconds: 0, active_seconds: 0, lie_seconds: 0, jumps: 0, milestones: {}, ...(prev || {}) };
+    progress.inventory = normInventory(prev?.inventory);
     $('introMsg').textContent = authed ? (prev ? `다시 왔군요. 지금까지 ${fmtTime(progress.play_seconds)} 머물렀습니다` : '') : '기록은 이 기기에만 저장됩니다';
     $('start').disabled = false;
   });
@@ -270,7 +272,35 @@ $('guideSkip').onclick = closeGuide;
 $('helpBtn').onclick = () => openGuide(0);
 
 // ---------- 떠나기 / 다시 내리기 ----------
-function modalOpen() { return !$('guide').classList.contains('hidden') || !$('leaveAsk').classList.contains('hidden') || !$('leftBox').classList.contains('hidden'); }
+function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv'].some(isOpen); }
+function isOpen(id) { return !$(id).classList.contains('hidden'); }
+
+// ---------- 지도 · 소지품 ----------
+const mini = new MiniMap($('mini')), full = new FullMap($('bigmap'));
+let invTab = 'pouch';
+function closePanel(id) { $(id).classList.add('hidden'); }
+function togglePanel(id) {
+  const open = !isOpen(id); ['mapFull', 'inv'].forEach(closePanel); $('menu').classList.add('hidden');
+  if (!open) return;
+  keys.clear(); $(id).classList.remove('hidden');
+  if (id === 'inv') renderInventory($('inv'), invTab, progress.inventory, progress.money | 0);
+  if (id === 'mapFull') { full.draw(mapState()); renderMapLegend(); }
+}
+function mapState() {
+  return { me: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, earth: sky.earthDir,
+    others: [...others.values()].filter(o => o.target).map(o => ({ x: o.pos.x, z: o.pos.z, n: o.tag.querySelector('.nm').textContent })) };
+}
+function renderMapLegend() {
+  $('mapLegend').innerHTML = VILLAGE_LIST.map(v => `<div><i style="background:${v.color}"></i><b>${v.name}</b> <span class="dim">${v.sub}</span><br><span class="${v.open ? 'ok' : 'dim'}">${v.open ? '✔ ' : '🔒 '}${v.cond}</span></div>`).join('');
+}
+$('mapBox').onclick = () => togglePanel('mapFull');
+if (isTouch) { $('mapBox').querySelector('span').textContent = '지도'; $('mapFull').querySelector('.mhead span').textContent = '위쪽이 북쪽(지구 쪽)'; }
+$('mapClose').onclick = () => closePanel('mapFull');
+$('invBtn').onclick = () => togglePanel('inv');
+$('invClose').onclick = () => closePanel('inv');
+document.querySelectorAll('.itab').forEach(b => { b.onclick = () => { invTab = b.dataset.t; renderInventory($('inv'), invTab, progress.inventory, progress.money | 0); }; });
+$('menuBtn').onclick = () => { $('menu').classList.toggle('hidden'); $('qMenu').classList.add('hidden'); $('sigMenu').classList.add('hidden'); };
+['helpBtn', 'leaveBtn'].forEach(id => $(id).addEventListener('click', () => $('menu').classList.add('hidden')));
 function askLeave() { keys.clear(); $('leaveAsk').classList.remove('hidden'); }
 $('leaveBtn').onclick = askLeave;
 $('stayBtn').onclick = () => $('leaveAsk').classList.add('hidden');
@@ -301,7 +331,8 @@ function showPlayUi(on) {
   $('status').classList.toggle('hidden', !on); $('sideBtns').classList.toggle('hidden', !on);
   if (isTouch) $('mobile').classList.toggle('hidden', !on);
   else $('keys').classList.toggle('hidden', !on);
-  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); }
+  $('mapBox').classList.toggle('hidden', !on);
+  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv'].forEach(closePanel); }
 }
 // 조작법 상자 (PC): 접기 상태를 기억
 (function keysBox() {
@@ -343,8 +374,8 @@ function updateMe(dt) {
   me.vel.y -= GRAVITY * dt;
   me.pos.addScaledVector(me.vel, dt);
   // 갈 수 있는 범위
-  const r = Math.hypot(me.pos.x, me.pos.z);
-  if (r > PLAY_RADIUS) { me.pos.x *= PLAY_RADIUS / r; me.pos.z *= PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
+  const dxc = me.pos.x - PLAY_CENTER.x, dzc = me.pos.z - PLAY_CENTER.z, r = Math.hypot(dxc, dzc);
+  if (r > PLAY_RADIUS) { me.pos.x = PLAY_CENTER.x + dxc * PLAY_RADIUS / r; me.pos.z = PLAY_CENTER.z + dzc * PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
   const gy = groundY(me.pos.x, me.pos.z);
   if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) stampStep(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
   else if (me.pos.y > gy + 0.05) me.onGround = false;
@@ -431,6 +462,7 @@ function frame() {
     updateHp(dt);
     sendState(dt);
     if (Math.floor(t * 4) !== Math.floor((t - dt) * 4)) updateHud();
+    if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) { mini.draw(mapState()); if (isOpen('mapFull')) full.draw(mapState()); }
   }
   meAstro.group.position.copy(me.pos); meAstro.group.rotation.y = me.yaw;
   animate(meAstro, me.state, t, dt, selfView.signal); tickView(selfView, dt);
@@ -473,7 +505,7 @@ function applyQuality(q) {
 (function qualityMenu() {
   const menu = $('qMenu');
   Object.entries(QUALITY).forEach(([k, v]) => { const b = document.createElement('button'); b.dataset.q = k; b.textContent = `그래픽 ${v.label}`; b.onclick = () => { applyQuality(k); menu.classList.add('hidden'); toast(`그래픽: ${v.label}`); }; menu.appendChild(b); });
-  $('gfxBtn').onclick = () => menu.classList.toggle('hidden');
+  $('gfxBtn').onclick = () => { menu.classList.toggle('hidden'); $('menu').classList.add('hidden'); };
 })();
 applyQuality(quality);
 // 너무 느리면 한 단계 낮추자고 알려 줌 (자동으로 바꾸지는 않음)

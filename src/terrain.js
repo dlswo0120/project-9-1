@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MOON_RADIUS } from './config.js';
+import { MOON_RADIUS, VILLAGES } from './config.js';
 import { groundDetailTextures } from './gfx.js';
 
 // 결정적 난수 (모든 사람이 같은 달을 보도록)
@@ -17,7 +17,6 @@ for (let i = 0; i < 70; i++) {
   CRATERS.push([Math.cos(ang) * dist, Math.sin(ang) * dist, rad, rad * (0.12 + R() * 0.1)]);
 }
 // 착륙 광장 근처는 평평하게
-const SPAWN_FLAT = 14;
 
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
 function vnoise(x, z) {
@@ -37,8 +36,11 @@ export function localHeight(x, z) {
       else h += d * 0.35 * Math.sin((q - 1) / 0.6 * Math.PI); // 둥근 테두리
     }
   }
-  const sd = Math.sqrt(x * x + z * z);
-  if (sd < SPAWN_FLAT * 2) { const k = Math.max(0, 1 - Math.max(0, sd - SPAWN_FLAT) / SPAWN_FLAT); h *= 1 - k; }
+  // 마을 자리는 평평하게
+  for (const v of VILLAGES) {
+    const sd = Math.hypot(x - v.x, z - v.z), f = v.r * 0.7;
+    if (sd < f * 2) { const k = Math.max(0, 1 - Math.max(0, sd - f) / f); h *= 1 - k; }
+  }
   return h;
 }
 // 둥근 달 표면처럼 멀어질수록 내려감
@@ -77,6 +79,7 @@ export function buildRocks() {
   for (let i = 0; i < n; i++) {
     const a = r() * Math.PI * 2, d = 10 + r() * 300, x = Math.cos(a) * d, z = Math.sin(a) * d;
     const s = 0.12 + Math.pow(r(), 3) * 1.4;
+    if (VILLAGES.some(v => Math.hypot(x - v.x, z - v.z) < v.r)) { m.makeScale(0, 0, 0); inst.setMatrixAt(i, m); continue; }   // 마을 안에는 바위를 두지 않음
     e.set(r() * 3, r() * 3, r() * 3); q.setFromEuler(e);
     m.compose(new THREE.Vector3(x, groundY(x, z) + s * 0.3, z), q, new THREE.Vector3(s, s * (0.5 + r() * 0.5), s));
     inst.setMatrixAt(i, m);

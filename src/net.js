@@ -54,7 +54,7 @@ export class Net {
     safeSet(LOCAL_KEY, p);
     if (!this.authed) return;
     const row = { user_id: this.uid, nickname: p.nickname, suit_color: p.suit_color, money: p.money | 0, scope_level: p.scope_level | 0 || 1,
-      play_seconds: p.play_seconds | 0, active_seconds: p.active_seconds | 0, lie_seconds: p.lie_seconds | 0, jumps: p.jumps | 0, milestones: p.milestones || {} };
+      play_seconds: p.play_seconds | 0, active_seconds: p.active_seconds | 0, lie_seconds: p.lie_seconds | 0, jumps: p.jumps | 0, milestones: p.milestones || {}, inventory: p.inventory || {} };
     try { const { error } = await this.sb.from('progress').upsert(row, { onConflict: 'user_id' }); if (error) throw error; }
     catch (e) { console.warn('[p91] 저장 실패 (다음에 다시 시도)', e?.message); }
   }

@@ -34,7 +34,7 @@
   .st-row .bar i { display:block; height:100%; width:100%; background:#7fe0a0; border-radius:99px; transition:width .25s; }
   .st-row .bar i.mid { background:#ffd27a; } .st-row .bar i.low { background:#ff8a7a; }
   .st-row .num { width:24px; text-align:right; color:var(--sub); }
-  @media (pointer: coarse) { #toast { top:auto; bottom:calc(170px + env(safe-area-inset-bottom)); width:max-content; max-width:86vw; text-align:center; } }
+  @media (pointer: coarse) { #toast { top:auto !important; bottom:calc(170px + env(safe-area-inset-bottom)); width:max-content; max-width:86vw; text-align:center; } }
   @media (pointer: coarse) { #status { width:200px; font-size:11.5px; padding:8px 10px; } }
   #keys { position:fixed; left:12px; bottom:12px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px 10px; font-size:12px; color:var(--ink); z-index:5; backdrop-filter: blur(6px); }
   #keys .kl div { margin-top:5px; color:var(--sub); } #keys .kl div:first-child { margin-top:2px; }
@@ -47,7 +47,7 @@
   #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; z-index:5; font-size:13px; }
   .pill { background:var(--panel); border:1px solid var(--line); padding:7px 12px; border-radius:999px; backdrop-filter: blur(6px); }
   #hint { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); font-size:12px; color:var(--sub); background:var(--panel); padding:7px 12px; border-radius:999px; border:1px solid var(--line); z-index:5; white-space:nowrap; }
-  #toast { position:fixed; top:56px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:9px 14px; border-radius:12px; font-size:13px; z-index:8; transition:opacity .4s; }
+  #toast { pointer-events:none; position:fixed; top:56px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); padding:9px 14px; border-radius:12px; font-size:13px; z-index:8; transition:opacity .4s; }
   #tags { position:fixed; inset:0; pointer-events:none; z-index:3; }
   .tag { position:absolute; transform:translate(-50%,-100%); text-align:center; white-space:nowrap; }
   .tag .nm { font-size:12px; color:#fff; text-shadow:0 1px 3px #000; }
@@ -57,10 +57,36 @@
   #chatBox input { width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:rgba(10,14,26,.9); color:var(--ink); font-size:16px; outline:none; }
   #sigMenu { position:fixed; right:12px; bottom:200px; display:flex; flex-direction:column; gap:6px; z-index:9; }
   #sigMenu button, .mbtn { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:13px; cursor:pointer; backdrop-filter: blur(6px); }
-  #qMenu { position:fixed; right:96px; top:52px; display:flex; flex-direction:column; gap:6px; z-index:9; }
+  #qMenu { position:fixed; right:104px; top:170px; display:flex; flex-direction:column; gap:6px; z-index:9; }
   #qMenu button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:13px; cursor:pointer; }
   #qMenu button.on { border-color:var(--accent); color:var(--accent); }
-  #sideBtns { position:fixed; right:12px; top:52px; display:flex; flex-direction:column; gap:6px; z-index:6; }
+  #mapBox { position:fixed; right:12px; top:calc(10px + env(safe-area-inset-top)); width:150px; z-index:6; cursor:pointer; text-align:center; }
+  #mapBox canvas { width:150px; height:150px; display:block; border-radius:50%; box-shadow:0 2px 12px rgba(0,0,0,.5); }
+  #mapBox span { position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); font-size:11px; background:var(--panel); border:1px solid var(--line); border-radius:99px; padding:2px 8px; white-space:nowrap; }
+  #menu { position:fixed; right:104px; top:170px; display:flex; flex-direction:column; gap:6px; z-index:9; }
+  #menu button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 14px; font-size:13px; cursor:pointer; text-align:left; }
+  .mapcard { width:min(760px, 96vw); background:rgba(14,18,32,.94); border:1px solid var(--line); border-radius:18px; padding:14px; }
+  .mhead { display:flex; align-items:center; gap:10px; margin-bottom:10px; } .mhead b { font-size:17px; } .mhead span { font-size:12px; flex:1; }
+  .mhead button { background:none; border:0; color:var(--ink); font-size:18px; cursor:pointer; }
+  #bigmap { width:100%; height:min(62vh, 560px); display:block; border-radius:12px; }
+  #mapLegend { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px 16px; margin-top:10px; font-size:12px; line-height:1.5; }
+  #mapLegend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } #mapLegend .ok { color:#9fe0a0; }
+  .invcard { width:min(420px, 94vw); text-align:left; }
+  #invMoney { text-align:right; color:var(--accent); font-size:13px; }
+  .itabs { display:flex; gap:6px; margin-bottom:12px; } .itab { flex:1; padding:8px; border-radius:10px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--sub); font-size:13px; cursor:pointer; }
+  .itab.on { border-color:var(--accent); color:var(--accent); }
+  #invBody .ih { font-size:15px; font-weight:700; margin-bottom:8px; } #invBody .ih .dim { font-weight:400; font-size:12px; margin-left:6px; }
+  #invBody .dim, #mapLegend .dim { color:var(--sub); } #invBody p { font-size:12.5px; line-height:1.55; margin:10px 0 0; }
+  .wbar { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--sub); } .wbar .bar { flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,.12); overflow:hidden; }
+  .wbar .bar i { display:block; height:100%; background:#7fe0a0; } .wbar .bar i.mid { background:#ffd27a; } .wbar .bar i.low { background:#ff8a7a; }
+  .slots { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:10px; }
+  .slot { aspect-ratio:1; border-radius:10px; background:rgba(255,255,255,.08); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:20px; position:relative; }
+  .slot.empty { background:rgba(255,255,255,.03); } .slot i { position:absolute; right:4px; bottom:2px; font-size:10px; font-style:normal; color:var(--sub); }
+  .tool { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:12px; margin-top:6px; font-size:13px; }
+  .tool .ti { font-size:22px; width:28px; text-align:center; } .tool > span:nth-child(2) { flex:1; } .tool .pr { font-size:12px; color:var(--accent); white-space:nowrap; }
+  .tool.off { opacity:.55; } .locked { padding:18px; text-align:center; border:1px dashed var(--line); border-radius:12px; color:var(--sub); }
+  @media (pointer: coarse) { #mapBox { width:108px; } #mapBox canvas { width:108px; height:108px; } #sideBtns { top:136px !important; } #menu, #qMenu { top:136px; } #mapLegend { grid-template-columns:1fr; } #bigmap { height:52vh; } }
+  #sideBtns { position:fixed; right:12px; top:170px; display:flex; flex-direction:column; gap:6px; z-index:6; }
   #mobile { position:fixed; inset:0; pointer-events:none; z-index:4; }
   #stick { position:absolute; left:calc(22px + env(safe-area-inset-left)); bottom:calc(26px + env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.07); border:1px solid var(--line); pointer-events:auto; touch-action:none; }
   #knob { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:rgba(255,255,255,.28); }
@@ -108,6 +134,7 @@
   <div class="st-row"><span class="lbl">상태</span><span id="stState">-</span></div>
   <div class="st-row"><span class="lbl">위치</span><span id="stPlace">-</span></div>
   <div class="st-row"><span class="lbl">체력</span><div class="bar"><i id="stHp"></i></div><span id="stHpN" class="num">100</span></div>
+  <div class="st-row"><span class="lbl">주머니</span><span id="stPouch">-</span></div>
   <div class="st-row"><span class="lbl">플레이</span><span id="stTime">-</span></div>
 </div>
 <div id="keys" class="hidden"><button id="keysFold">접기 ▼</button><div class="kl">
@@ -115,10 +142,15 @@
   <div><kbd>Shift</kbd> 달리기 <kbd>Space</kbd> 점프</div>
   <div><kbd>C</kbd> 앉기 <kbd>Z</kbd> 눕기 <kbd>V</kbd> 바라보기</div>
   <div><kbd>1</kbd>~<kbd>5</kbd> 수신호 <kbd>Enter</kbd> 채팅</div>
+  <div><kbd>M</kbd> 지도 <kbd>I</kbd> 가방</div>
   <div>드래그 시점 · 휠 거리 · <kbd>H</kbd> 안내 · <kbd>Esc</kbd> 떠나기</div>
 </div></div>
 <div id="ver"></div>
-<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="helpBtn">? 안내</button><button class="mbtn" id="gfxBtn">그래픽</button><button class="mbtn" id="leaveBtn">떠나기</button></div>
+<div id="mapBox" class="hidden"><canvas id="mini"></canvas><span>지도 (M)</span></div>
+<div id="sideBtns" class="hidden"><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
+<div id="menu" class="hidden"><button id="helpBtn">? 안내</button><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
+<div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · M 키로 열고 닫기</span><button id="mapClose">✕</button></div><canvas id="bigmap"></canvas><div id="mapLegend"></div></div></div>
+<div id="inv" class="modal hidden"><div class="card invcard"><div class="mhead"><b>내 소지품</b><span id="invMoney"></span><button id="invClose">✕</button></div><div class="itabs"><button class="itab" data-t="pouch">내 주머니</button><button class="itab" data-t="bag">내 가방</button><button class="itab" data-t="tools">도구</button></div><div id="invBody"></div></div></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
 <div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
 <div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
@@ -133,6 +165,6 @@
   <div id="stick"><div id="knob"></div></div>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.1.3"></script>
+<script type="module" src="./app.js?v=0.1.4"></script>
 </body>
 </html>
