@@ -9,6 +9,7 @@ import { Sky } from './sky.js';
 import { makeAstronaut, animate, setSuitColor, ST } from './astronaut.js';
 import { Net, cleanText } from './net.js';
 import { QUALITY, savedQuality, storeQuality, makeEnvironment, Post } from './gfx.js';
+import { ChatLog } from './chatlog.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -53,6 +54,22 @@ const meAstro = makeAstronaut(SUIT_COLORS[0]); scene.add(meAstro.group);
 
 let progress = null, startedAt = 0, lastInput = performance.now();
 const net = new Net();
+if (!isTouch) document.body.classList.add('pc');
+let blockTarget = null;
+const chatLog = new ChatLog({ isTouch, onAskBlock: t => {
+  blockTarget = t; keys.clear();
+  $('blockTitle').textContent = t.all ? '숨긴 사람을 다시 보이게 할까요?' : `${t.name} 님을 숨길까요?`;
+  $('blockBody').textContent = t.all ? `숨긴 ${t.count}명의 채팅과 말풍선이 다시 보입니다.` : '이 사람의 채팅과 말풍선이 내 화면에서만 보이지 않게 됩니다. 상대에게는 알리지 않습니다.';
+  $('blockYes').textContent = t.all ? '다시 보이기' : '숨기기';
+  $('blockAsk').classList.remove('hidden');
+} });
+$('blockNo').onclick = () => { $('blockAsk').classList.add('hidden'); blockTarget = null; };
+$('blockYes').onclick = () => {
+  const t = blockTarget; $('blockAsk').classList.add('hidden'); blockTarget = null; if (!t) return;
+  if (t.all) { chatLog.unblockAll(); toast('숨긴 사람을 다시 보이게 했습니다'); return; }
+  chatLog.block(t.id, t.name); const o = others.get(t.id); if (o) { o.bubbleT = 0; o.tag.querySelector('.bub').classList.add('hidden'); }
+  toast(`${t.name} 님을 숨겼습니다`);
+};
 
 // ---------- 다른 사람 ----------
 const others = new Map(); // id -> {astro, target, yaw, state, signal, tag, bubbleT}
@@ -63,17 +80,22 @@ net.on('join', p => {
   const a = makeAstronaut(p.c); scene.add(a.group);
   others.set(p.id, { astro: a, pos: new THREE.Vector3(0, -50, 0), target: null, yaw: 0, state: ST.IDLE, signal: null, tag: makeTag(p.n), bubbleT: 0, t: 0 });
   toast(`${p.n} 님이 달에 내렸습니다`);
+  chatLog.add({ sys: true, text: !net.online ? `${p.n} 님이 이 구역에 있습니다` : `${p.n} 님이 달에 왔습니다` });
 });
-net.on('leave', p => { const o = others.get(p.id); if (!o) return; scene.remove(o.astro.group); o.tag.remove(); others.delete(p.id); });
+net.on('leave', p => { const o = others.get(p.id); if (!o) return; if (net.online) chatLog.add({ sys: true, text: `${p.n} 님이 달을 떠났습니다` }); scene.remove(o.astro.group); o.tag.remove(); others.delete(p.id); });
 net.on('move', m => {
   const o = others.get(m.i); if (!o || !Array.isArray(m.p)) return;
   const v = new THREE.Vector3(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0);
   if (!o.target) o.pos.copy(v); o.target = v; o.yaw = +m.r || 0; o.state = m.s | 0;
 });
 net.on('signal', s => { const o = others.get(s.i); if (o && SIGNALS.some(x => x.key === s.k)) startSignal(o, s.k); });
-net.on('chat', c => { const o = others.get(c.i); if (!o || !c.text) return; if (o.pos.distanceTo(me.pos) < 45) showBubble(o, c.text); });
+net.on('chat', c => {
+  const o = others.get(c.i); if (!o || !c.text || chatLog.isBlocked(c.i)) return;
+  const p = net.peers.get(c.i); chatLog.add({ id: c.i, name: p ? p.n : '???', text: c.text });   // 기록창은 같은 구역 전체
+  if (o.pos.distanceTo(me.pos) < 45) showBubble(o, c.text);                                     // 말풍선은 가까운 사람만
+});
 net.on('count', n => { roomCount = n; updateHud(); });
-net.on('room', r => { roomNo = r; updateHud(); });
+net.on('room', r => { roomNo = r; if (r) chatLog.add({ sys: true, text: `달 ${r}구역에 들어왔습니다` }); updateHud(); });
 net.on('status', s => { if (s === 'closed' && started) leaveMoon('lost'); });
 let roomNo = 0, roomCount = 1;
 
@@ -82,7 +104,7 @@ const keys = new Set(); let chatOpen = false;
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 글자 입력 중에는 게임 조작 안 함
   if (chatOpen) { if (e.key === 'Escape') closeChat(); else $('chatIn').focus(); return; }   // 창은 열렸는데 글자가 밖으로 새면 입력창으로 되돌림
-  if (e.key === 'Escape') { if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
+  if (e.key === 'Escape') { if (isOpen('blockAsk')) $('blockNo').onclick(); else if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
   if (started && (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') && !isOpen('guide')) { togglePanel('mapFull'); return; }
   if (started && (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') && !isOpen('guide')) { togglePanel('inv'); return; }
   if (!started || modalOpen()) return;
@@ -133,11 +155,11 @@ const sigMenu = $('sigMenu');
 SIGNALS.forEach((s, i) => { const b = document.createElement('button'); b.textContent = `${isTouch ? '' : (i + 1) + '. '}${s.emoji} ${s.label}`; b.onclick = () => { doSignal(s.key); sigMenu.classList.add('hidden'); }; sigMenu.appendChild(b); });
 $('sigBtn').onclick = () => sigMenu.classList.toggle('hidden');
 $('chatBtn').onclick = () => openChat();
-function openChat() { if (!started) return; chatOpen = true; keys.clear(); $('chatBox').classList.remove('hidden'); $('chatIn').focus(); }
-function closeChat() { chatOpen = false; $('chatBox').classList.add('hidden'); $('chatIn').value = ''; $('chatIn').blur(); keys.clear(); }
+function openChat() { if (!started || modalOpen()) return; chatOpen = true; keys.clear(); $('chatBox').classList.remove('hidden'); chatLog.setChatOpen(true); $('chatIn').focus(); }
+function closeChat() { chatOpen = false; $('chatBox').classList.add('hidden'); $('chatIn').value = ''; $('chatIn').blur(); keys.clear(); chatLog.setChatOpen(false); }
 function sendChatNow() {
   const t = cleanText($('chatIn').value);
-  if (t) { if (net.sendChat(t)) showBubble(selfView, t); else toast('조금 천천히 말해 주세요'); }
+  if (t) { if (net.sendChat(t)) { showBubble(selfView, t); chatLog.add({ mine: true, text: t }); } else toast('조금 천천히 말해 주세요'); }
   closeChat();
 }
 $('chatIn').addEventListener('keydown', e => {
@@ -147,7 +169,10 @@ $('chatIn').addEventListener('keydown', e => {
 });
 $('chatSend').addEventListener('pointerdown', e => { e.preventDefault(); sendChatNow(); });
 $('chatClose').addEventListener('pointerdown', e => { e.preventDefault(); closeChat(); });
-$('chatIn').addEventListener('blur', () => { setTimeout(() => { if (chatOpen && document.activeElement !== $('chatIn')) closeChat(); }, 150); });
+// 기록창을 만지는 중(스크롤, 이름 누르기)에는 채팅창을 닫지 않음
+let touchingLog = false;
+$('chatLog').addEventListener('pointerdown', () => { touchingLog = true; setTimeout(() => { touchingLog = false; }, 400); });
+$('chatIn').addEventListener('blur', () => { setTimeout(() => { if (chatOpen && !touchingLog && document.activeElement !== $('chatIn')) closeChat(); }, 150); });
 
 // ---------- 동작 ----------
 function jump() {
@@ -272,7 +297,7 @@ $('guideSkip').onclick = closeGuide;
 $('helpBtn').onclick = () => openGuide(0);
 
 // ---------- 떠나기 / 다시 내리기 ----------
-function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv'].some(isOpen); }
+function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv', 'blockAsk'].some(isOpen); }
 function isOpen(id) { return !$(id).classList.contains('hidden'); }
 
 // ---------- 지도 · 소지품 ----------
@@ -332,6 +357,7 @@ function showPlayUi(on) {
   if (isTouch) $('mobile').classList.toggle('hidden', !on);
   else $('keys').classList.toggle('hidden', !on);
   $('mapBox').classList.toggle('hidden', !on);
+  chatLog.setPlaying(on); if (!on && chatOpen) closeChat();
   if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv'].forEach(closePanel); }
 }
 // 조작법 상자 (PC): 접기 상태를 기억
@@ -482,6 +508,7 @@ function frame() {
   sunLight.target.position.copy(me.pos); sunLight.position.copy(me.pos).addScaledVector(sky.sunDir, 80);
   earthshine.target.position.copy(me.pos); earthshine.position.copy(me.pos).addScaledVector(sky.earthDir, 80);
   earthshine.intensity = 0.35 + 0.35 * (1 - sunUp); ambient.intensity = 0.38 + 0.12 * (1 - sunUp);
+  chatLog.update();
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   post.render(scene, camera);
   if (started && !fpsWarned && quality !== 'low') { fpsAcc += dt; fpsN++; if (fpsAcc > 8) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24) { fpsWarned = true; toast('화면이 느리면 오른쪽 "그래픽"에서 한 단계 낮춰 보세요', 6); } } }

@@ -1,0 +1,6 @@
+// Cloudflare Workers 정적 사이트 설정 — 서버 코드 없이 파일만 올립니다
+{
+  "name": "project-9-1",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "." }
+}
