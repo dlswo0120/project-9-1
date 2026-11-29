@@ -5,3 +5,6 @@
 - 플레이: https://dlswo0120.github.io/project-9-1/
 - 화면: three.js / 실시간 접속·저장: Supabase (서울) / 천문 계산: astronomy-engine
 - 수정 후 빌드: `npm install` → `npx esbuild src/main.js --bundle --format=esm --minify --outfile=app.js`
+
+## 크레딧
+- 지구 낮·밤·구름 사진: [Solar System Scope](https://www.solarsystemscope.com/textures/) — CC BY 4.0 (NASA 자료 기반)

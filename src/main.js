@@ -4,18 +4,21 @@ import { buildGround, buildRocks, groundY, Footprints } from './terrain.js';
 import { Sky } from './sky.js';
 import { makeAstronaut, animate, setSuitColor, ST } from './astronaut.js';
 import { Net, cleanText } from './net.js';
+import { QUALITY, savedQuality, storeQuality, makeEnvironment, Post } from './gfx.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 // ---------- 렌더러·장면 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
-const PR = Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2);
+let quality = savedQuality(isTouch);
+let PR = Math.min(devicePixelRatio || 1, QUALITY[quality].pr);
 renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000002);
+scene.environment = makeEnvironment(renderer); scene.environmentIntensity = 0.6;
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 5000);
 
 const sky = new Sky(scene); sky.stars.material.uniforms.uPx.value = PR;
@@ -31,7 +34,7 @@ const earthshine = new THREE.DirectionalLight(0x8fb4ff, 0.45); scene.add(earthsh
 
 // 착륙 광장: 작은 착륙선 (리스폰 표시)
 (function lander() {
-  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xd9c27a, roughness: 0.6, metalness: 0.3 }), d = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.8 });
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.32, metalness: 0.9 }), d = new THREE.MeshStandardMaterial({ color: 0x8a8d93, roughness: 0.45, metalness: 0.6 });   // 금박 단열재 느낌
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 1.1, 8), m); body.position.y = 1.6; g.add(body);
   const top = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.9, 8), d); top.position.y = 2.6; g.add(top);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6), d); leg.position.set(Math.cos(a) * 1.25, 0.75, Math.sin(a) * 1.25); leg.rotation.z = Math.cos(a) * 0.4; leg.rotation.x = -Math.sin(a) * 0.4; g.add(leg); }
@@ -102,7 +105,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   lastInput = performance.now();
 });
 renderer.domElement.addEventListener('pointerup', () => { drag = null; });
-renderer.domElement.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 3, 16); }, { passive: true });
+renderer.domElement.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 4.2, 16); }, { passive: true });
 
 // 모바일 조이스틱
 const stick = { x: 0, y: 0, id: null };
@@ -400,12 +403,35 @@ function frame() {
   earthshine.target.position.copy(me.pos); earthshine.position.copy(me.pos).addScaledVector(sky.earthDir, 80);
   earthshine.intensity = 0.35 + 0.35 * (1 - sunUp); ambient.intensity = 0.38 + 0.12 * (1 - sunUp);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
-  renderer.render(scene, camera);
+  post.render(scene, camera);
+  if (started && !fpsWarned && quality !== 'low') { fpsAcc += dt; fpsN++; if (fpsAcc > 8) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24) { fpsWarned = true; toast('화면이 느리면 오른쪽 "그래픽"에서 한 단계 낮춰 보세요', 6); } } }
   requestAnimationFrame(frame);
 }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.resize(); });
+
+// ---------- 그래픽 설정 ----------
+const post = new Post(renderer, scene, camera);
+function applyQuality(q) {
+  quality = q; const Q = QUALITY[q]; storeQuality(q);
+  PR = Math.min(devicePixelRatio || 1, Q.pr); renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight);
+  sky.stars.material.uniforms.uPx.value = PR;
+  renderer.shadowMap.enabled = Q.shadowOn; sunLight.castShadow = Q.shadowOn;
+  sunLight.shadow.mapSize.set(Q.shadow, Q.shadow); sunLight.shadow.radius = Q.radius;
+  if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+  scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => { m.needsUpdate = true; }); } });
+  post.apply(Q);
+  document.querySelectorAll('#qMenu button').forEach(b => b.classList.toggle('on', b.dataset.q === q));
+}
+(function qualityMenu() {
+  const menu = $('qMenu');
+  Object.entries(QUALITY).forEach(([k, v]) => { const b = document.createElement('button'); b.dataset.q = k; b.textContent = `그래픽 ${v.label}`; b.onclick = () => { applyQuality(k); menu.classList.add('hidden'); toast(`그래픽: ${v.label}`); }; menu.appendChild(b); });
+  $('gfxBtn').onclick = () => menu.classList.toggle('hidden');
+})();
+applyQuality(quality);
+// 너무 느리면 한 단계 낮추자고 알려 줌 (자동으로 바꾸지는 않음)
+let fpsAcc = 0, fpsN = 0, fpsWarned = false;
 // 시작 전 배경: 착륙 광장에서 지구 쪽 바라보기
 cam.yaw = Math.atan2(sky.earthDir.x, sky.earthDir.z);
 me.yaw = cam.yaw;
-window.__p91 = { version: VERSION, me, sky, net };
+window.__p91 = { version: VERSION, me, sky, net, camera, cam };
 frame();

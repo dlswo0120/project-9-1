@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MOON_RADIUS } from './config.js';
+import { groundDetailTextures } from './gfx.js';
 
 // 결정적 난수 (모든 사람이 같은 달을 보도록)
 export function rng(seed) {
@@ -58,7 +59,10 @@ export function buildGround() {
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  // 모래 결 타일: 약 12m마다 반복
+  const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 110, uv.getY(i) * 110);
+  const det = groundDetailTextures();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, map: det.color, normalMap: det.normal, normalScale: new THREE.Vector2(1.1, 1.1), envMapIntensity: 0.15 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return mesh;
@@ -66,8 +70,8 @@ export function buildGround() {
 
 export function buildRocks() {
   const r = rng(77), n = 260;
-  const geo = new THREE.DodecahedronGeometry(1, 0);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x8d8a85, roughness: 1, flatShading: true });
+  const geo = new THREE.IcosahedronGeometry(1, 1); { const p = geo.attributes.position, r2 = rng(5); for (let i = 0; i < p.count; i++) { const k = 0.8 + r2() * 0.35; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } geo.computeVertexNormals(); }
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8d8a85, roughness: 0.95, flatShading: true, envMapIntensity: 0.2 });
   const inst = new THREE.InstancedMesh(geo, mat, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let i = 0; i < n; i++) {

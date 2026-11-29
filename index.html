@@ -38,6 +38,9 @@
   #chatBox input { width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:rgba(10,14,26,.9); color:var(--ink); font-size:16px; outline:none; }
   #sigMenu { position:fixed; right:12px; bottom:200px; display:flex; flex-direction:column; gap:6px; z-index:9; }
   #sigMenu button, .mbtn { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:13px; cursor:pointer; backdrop-filter: blur(6px); }
+  #qMenu { position:fixed; right:96px; top:52px; display:flex; flex-direction:column; gap:6px; z-index:9; }
+  #qMenu button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:13px; cursor:pointer; }
+  #qMenu button.on { border-color:var(--accent); color:var(--accent); }
   #sideBtns { position:fixed; right:12px; top:52px; display:flex; flex-direction:column; gap:6px; z-index:6; }
   #mobile { position:fixed; inset:0; pointer-events:none; z-index:4; }
   #stick { position:absolute; left:calc(22px + env(safe-area-inset-left)); bottom:calc(26px + env(safe-area-inset-bottom)); width:124px; height:124px; border-radius:50%; background:rgba(255,255,255,.07); border:1px solid var(--line); pointer-events:auto; touch-action:none; }
@@ -78,15 +81,17 @@
     <div class="swatches" id="swatches"></div>
     <button class="btn" id="start">달에 내리기</button>
     <div id="introMsg"></div>
+    <div style="margin-top:14px;font-size:10.5px;color:#6f7896;line-height:1.5">지구 사진: Solar System Scope (CC BY 4.0, NASA 자료 기반)</div>
   </div>
 </div>
 <div id="hud" class="hidden"><div class="pill" id="hudL">-</div><div class="pill" id="hudR">-</div></div>
-<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="helpBtn">? 안내</button><button class="mbtn" id="leaveBtn">떠나기</button></div>
+<div id="sideBtns" class="hidden"><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅</button><button class="mbtn" id="helpBtn">? 안내</button><button class="mbtn" id="gfxBtn">그래픽</button><button class="mbtn" id="leaveBtn">떠나기</button></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
 <div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
 <div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
 <div id="leftBox" class="modal hidden"><div class="card" style="text-align:center"><h2 id="leftT">달을 떠났습니다</h2><div class="body" id="leftB" style="min-height:0"></div><div class="row"><button class="main" id="backBtn">다시 내리기</button></div></div></div>
 <div id="sigMenu" class="hidden"></div>
+<div id="qMenu" class="hidden"></div>
 <div id="tags"></div>
 <div id="toast" class="hidden"></div>
 <div id="chatBox" class="hidden"><input id="chatIn" maxlength="60" enterkeyhint="send" placeholder="가까이 있는 사람에게 말하기"><button id="chatSend">보내기</button><button id="chatClose">✕</button></div>

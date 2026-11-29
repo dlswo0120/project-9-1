@@ -5,21 +5,38 @@ export function makeAstronaut(suitColor = '#f4f4f0') {
   const g = new THREE.Group();
   const suit = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.75 });
   const dark = new THREE.MeshStandardMaterial({ color: 0xb9bcc4, roughness: 0.8 });
-  const visorMat = new THREE.MeshStandardMaterial({ color: 0x1b2433, roughness: 0.15, metalness: 0.6, emissive: 0x0d1a33, emissiveIntensity: 0.5 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.06, metalness: 1.0, envMapIntensity: 1.6 });   // 금빛 반사 유리
+  const ring = new THREE.MeshStandardMaterial({ color: 0x8e939c, roughness: 0.35, metalness: 0.8 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.85 });
   const body = new THREE.Group(); body.position.y = 0.62; g.add(body);           // 엉덩이 기준
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.28, 6, 14), suit); torso.position.y = 0.3; body.add(torso);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.28, 8, 20), suit); torso.position.y = 0.3; body.add(torso);
+  // 가슴 조종 상자 + 작은 불빛
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), ring); chest.position.set(0, 0.36, 0.33); body.add(chest);
+  [[0xff5a5a, -0.08], [0x5aff9a, 0], [0x5ab4ff, 0.08]].forEach(([c, x]) => { const l = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.5) })); l.position.set(x, 0.38, 0.375); body.add(l); });
+  // 허리띠
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.035, 8, 28), ring); belt.rotation.x = Math.PI / 2; belt.position.y = 0.08; body.add(belt);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.22), dark); pack.position.set(0, 0.35, -0.33); body.add(pack);
+  const tank = new THREE.CylinderGeometry(0.07, 0.07, 0.46, 12);
+  [-0.12, 0.12].forEach(x => { const t = new THREE.Mesh(tank, ring); t.position.set(x, 0.37, -0.46); body.add(t); });
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.35, 6), ring); ant.position.set(0.18, 0.75, -0.38); body.add(ant);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6a3a).multiplyScalar(3) })); tip.position.set(0.18, 0.93, -0.38); body.add(tip);
   const head = new THREE.Group(); head.position.y = 0.86; body.add(head);
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 18), suit); head.add(helm);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 18, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.28, Math.PI * 0.42), visorMat);
+  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 24), suit); head.add(helm);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.045, 10, 28), ring); collar.rotation.x = Math.PI / 2; collar.position.y = -0.3; head.add(collar);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.28, Math.PI * 0.42), visorMat);
   visor.position.z = 0.08; visor.scale.set(1.05, 1, 1.05); head.add(visor);
   // 헬멧 별 스티커
   const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.035 : 0.08, a = i / 10 * Math.PI * 2 - Math.PI / 2; i ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
   const st = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: 0xffd24a, side: THREE.DoubleSide }));
   st.position.set(0.2, 0.2, 0.2); st.lookAt(0.6, 0.6, 0.6); head.add(st);
-  const limb = (r, l, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), mat); m.position.y = -l / 2 - r * 0.6; const p = new THREE.Group(); p.add(m); return p; };
+  const limb = (r, l, mat) => {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 14), mat); m.position.y = -l / 2 - r * 0.6; const p = new THREE.Group(); p.add(m);
+    const joint = new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, r * 0.22, 8, 20), ring); joint.rotation.x = Math.PI / 2; joint.position.y = -l / 2 - r * 0.6; p.add(joint);   // 팔꿈치·무릎 주름
+    return p;
+  };
   const armL = limb(0.11, 0.32, suit), armR = limb(0.11, 0.32, suit);
   armL.position.set(-0.4, 0.5, 0); armR.position.set(0.4, 0.5, 0); body.add(armL, armR);
+  [armL, armR].forEach(a => { const gl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), glove); gl.position.y = -0.56; gl.scale.set(1, 1.15, 0.9); a.add(gl); const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 8, 18), ring); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.46; a.add(cuff); });
   const legL = limb(0.13, 0.3, suit), legR = limb(0.13, 0.3, suit);
   legL.position.set(-0.17, 0.02, 0); legR.position.set(0.17, 0.02, 0); body.add(legL, legR);
   const bootMat = dark;
