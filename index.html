@@ -132,7 +132,7 @@
   #scopeMission { position:absolute; left:50%; bottom:calc(74px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px, 94vw); background:rgba(10,14,26,.8); border:1px solid rgba(255,210,122,.5); border-radius:14px; padding:10px 14px; font-size:13px; line-height:1.55; text-align:center; pointer-events:auto; }
   #scopeMission b { color:var(--accent); } #scopeMission .opts { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-top:8px; }
   #scopeCtl { position:absolute; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; gap:8px; pointer-events:auto; }
-  #scopeCtl button { min-width:46px; font-size:15px; } #scopeCtl #scopeClose { border-color:var(--accent); color:var(--accent); }
+  #scopeCtl button { min-width:46px; font-size:15px; } #scopeCtl #scopeLong.on { border-color:#9fd3ff; color:#9fd3ff; background:rgba(159,211,255,.12); } #scopeCtl #scopeClose { border-color:var(--accent); color:var(--accent); }
   #bUse { position:absolute; right:calc(160px + env(safe-area-inset-right)); bottom:calc(96px + env(safe-area-inset-bottom)); width:76px; height:76px; border-radius:50%; background:rgba(255,210,122,.22); border:1.5px solid var(--accent); color:var(--ink); font-size:13px; font-weight:700; pointer-events:auto; touch-action:none; }
   #bTool { position:absolute; right:calc(170px + env(safe-area-inset-right)); bottom:calc(26px + env(safe-area-inset-bottom)); width:56px; height:56px; border-radius:50%; background:var(--panel); border:1px solid var(--line); color:var(--ink); font-size:18px; pointer-events:auto; }
   @media (pointer: coarse) { #quest { top:auto; bottom:auto; top:calc(176px + env(safe-area-inset-top)); width:200px; font-size:11.5px; } #actHint { bottom:calc(262px + env(safe-area-inset-bottom)); } }
@@ -238,7 +238,7 @@
 <div id="scopeUi" class="hidden"><div class="vig"></div><div class="ring"></div>
   <div id="scopeInfo"><div class="t" id="scopeT"></div><div id="scopeD" class="dim"></div><div id="scopeTabs"></div></div>
   <div id="scopeMission"></div>
-  <div id="scopeCtl"><button id="scopeOut">−</button><button id="scopeIn">+</button><button id="scopeClose">닫기 ✕</button></div>
+  <div id="scopeCtl"><button id="scopeLong" class="hidden">🌙 장노출</button><button id="scopeOut">−</button><button id="scopeIn">+</button><button id="scopeClose">닫기 ✕</button></div>
 </div>
 <div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
 <div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
@@ -257,6 +257,6 @@
   <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.3.0"></script>
+<script type="module" src="./app.js?v=0.3.1"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as Astronomy from 'astronomy-engine';
+import { eclDir } from './sky.js';
 
 // 망원경 화면: 맨눈으로는 빛점이던 행성을 사진 표면·실제 위상·얇은 대기로 보여 줌
 // 하늘만 따로 그리는 장면이라 지평선 아래에 있어도 볼 수 있음 (망원경 시야)
@@ -67,7 +68,7 @@ export class Scope {
     if (key === 'earth') {
       this.fov = 11; this.scene.add(this.sky.earth);             // 지구 묶음을 잠깐 망원경 장면으로 옮김
       this.sky.atmK.value = 0.55; this.sky.atmP.value = 5.0;     // 맨눈보다 얇은 대기
-      this.sky.earthU.lift.value = 0.16;                          // 빛을 더 모으므로 밤쪽 대륙이 희미하게 보임
+      this.setLong(false);                                         // 장노출은 기본 끔 (버튼으로 켬)
       this.planet.visible = false;
     } else {
       this.fov = 10; this.planet.visible = true; this.loadTex(key); this.applyTex();
@@ -115,6 +116,18 @@ export class Scope {
     const look = at.clone().addScaledVector(dir, 100).addScaledVector(side, this.pan.x * 100).addScaledVector(upv, this.pan.y * 100);
     this.cam.up.copy(upv); this.cam.lookAt(look);
   }
+  // 장노출: 빛을 오래 모아 밤쪽 대륙을 희미하게 보이게 함 (지구 전용, 성능 부담 없음)
+  setLong(on) { this.long = !!on; this.sky.earthU.lift.value = on ? 0.16 : 0; }
+  // 실제 달 하늘에서 지금 지평선 위인지, 아니라면 언제 떠오르는지 (망원경을 열 때 한 번만 계산)
+  horizon(key, date = new Date()) {
+    if (key === 'earth') return { up: true, alt: 25 };
+    const at = t => { const d = new Date(t), body = BODY[key], pg = Astronomy.GeoVector(body, d, true), e = Astronomy.Ecliptic(pg);
+      return eclDir(e.elon, e.elat).applyQuaternion(this.sky.computeFrame(d)).y; };
+    const y0 = at(date.getTime()), alt = Math.asin(Math.max(-1, Math.min(1, y0))) * 180 / Math.PI;
+    if (y0 > 0) return { up: true, alt };
+    for (let h = 3; h <= 24 * 40; h += 3) if (at(date.getTime() + h * 3600e3) > 0) return { up: false, alt, hours: h };
+    return { up: false, alt, hours: null };
+  }
   zoom(f) { this.fov = THREE.MathUtils.clamp(this.fov * f, this.active === 'earth' ? 2.5 : 3, this.active === 'earth' ? 16 : 14); }
   drag(dx, dy) { const k = Math.tan(this.fov * Math.PI / 360) * 2 / innerHeight; this.pan.x = THREE.MathUtils.clamp(this.pan.x - dx * k, -0.12, 0.12); this.pan.y = THREE.MathUtils.clamp(this.pan.y + dy * k, -0.12, 0.12); }
 
@@ -134,6 +147,13 @@ export class Scope {
     this.sky.earthMesh.updateWorldMatrix(true, false);
     p.applyQuaternion(this.sky.earthMesh.getWorldQuaternion(new THREE.Quaternion()));
     return -p.dot(this.sky.earthDir);
+  }
+  // 그 지점에 지금 햇빛이 드는지 (양수 = 낮)
+  lit(lon, lat) {
+    const ph = (lon + 180) / 360 * Math.PI * 2, th = (90 - lat) * Math.PI / 180;
+    const p = new THREE.Vector3(-Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th));
+    p.applyQuaternion(this.sky.earthMesh.getWorldQuaternion(new THREE.Quaternion()));
+    return p.dot(this.sky.sunDir);
   }
   venusPhase(date = new Date()) { return Astronomy.Illumination('Venus', date).phase_fraction; }
   render(renderer) { renderer.render(this.scene, this.cam); }

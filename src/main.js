@@ -667,20 +667,21 @@ $('tradeBody').addEventListener('click', async e => {
 const cleanRatio = () => Math.min(1, bank.soldKg / CLEAN_GOAL_KG);
 
 // ── 망원경 ──
-let scopeKey = 'earth', earthWatch = 0, scopeMsg = '';
+let scopeKey = 'earth', earthWatch = 0, scopeMsg = '', scopeHz = null;
 function openScope(key) {
   if (!started || (modalOpen() && !scope.active)) return;
   const lv = progress.scope_level | 0 || 1, owned = SCOPES.filter(x => x.lv <= lv && !x.later);
   if (!key) key = (owned.find(x => !obs()[x.key]) || owned[owned.length - 1]).key;
   if (me.mode === 'lie' && me.view) toggleView();
   scopeKey = key; scopeMsg = ''; earthWatch = 0; keys.clear();
-  scope.open(key, scene); $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
+  scope.open(key, scene); scopeHz = scope.horizon(key); $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
   meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderScopeUi();
   if (!progress.milestones.first_scope) progress.milestones.first_scope = new Date().toISOString();
 }
 function closeScope() { document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
 $('scopeBtn').onclick = () => scope.active ? closeScope() : openScope();
 $('scopeClose').onclick = closeScope;
+$('scopeLong').onclick = () => { scope.setLong(!scope.long); renderScopeUi(); toast(scope.long ? '🌙 장노출: 빛을 오래 모아 밤쪽도 희미하게 보여요' : '장노출을 껐어요', 2.5); };
 $('scopeIn').onclick = () => scope.zoom(0.75); $('scopeOut').onclick = () => scope.zoom(1.33);
 $('scopeTabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) openScope(b.dataset.k); });
 $('scopeMission').addEventListener('click', e => { const b = e.target.closest('[data-ans]'); if (b) venusAnswer(b.dataset.ans); });
@@ -690,7 +691,10 @@ function renderScopeUi() {
   const S = SCOPES.find(x => x.key === scopeKey), d = distanceFromMoon(scopeKey), lv = progress.scope_level | 0 || 1;
   $('scopeT').innerHTML = `🔭 ${S.scope} · <span>${S.name}</span>`;
   const naked = scopeKey === 'earth' ? '맨눈으로는 두꺼운 빛 테두리, 망원경으로는 얇은 대기' : '맨눈으로는 작은 빛점, 망원경으로는 실제 모양과 얇은 대기';
-  $('scopeD').innerHTML = `오늘 달에서 <b>${fmtKm(d.km)}</b> · 빛으로 <b>${fmtLight(d.sec)}</b> 전에 출발한 모습<br>${naked}`;
+  const hz = scopeHz, when = hz && !hz.up ? (hz.hours == null ? '한동안 뜨지 않아요' : hz.hours < 24 ? `약 ${hz.hours}시간 뒤 떠올라요` : `약 ${Math.floor(hz.hours / 24)}일 ${hz.hours % 24 ? `${hz.hours % 24}시간 ` : ''}뒤 떠올라요`) : '';
+  const hzLine = !hz || scopeKey === 'earth' ? '' : hz.up ? `<br><span class="dim">지금 달 하늘 고도 ${Math.round(hz.alt)}°</span>` : `<br><span class="dim">🌑 실제 달에서는 지금 지평선 아래예요 · ${when}. 망원경 시야로 보정해 보여 드려요.</span>`;
+  $('scopeD').innerHTML = `오늘 달에서 <b>${fmtKm(d.km)}</b> · 빛으로 <b>${fmtLight(d.sec)}</b> 전에 출발한 모습<br>${naked}${hzLine}`;
+  $('scopeLong').classList.toggle('hidden', scopeKey !== 'earth'); $('scopeLong').classList.toggle('on', scope.long);
   $('scopeTabs').innerHTML = SCOPES.filter(x => !x.later).map(x => `<button data-k="${x.key}" class="${x.key === scopeKey ? 'on' : ''}" ${x.lv > lv ? 'disabled' : ''}>${obs()[x.key] ? '✔ ' : x.lv > lv ? '🔒 ' : ''}${x.name}</button>`).join('');
   renderMission();
 }
@@ -700,7 +704,8 @@ function renderMission() {
   if (done) h = `✔ <b>${S.name} 관측 완료</b> · ${new Date(done.at).toLocaleDateString('ko-KR')} (그때 거리 ${fmtKm(done.km)})`;
   else if (scopeKey === 'earth') {
     const face = scope.facing(127.8, 37);
-    h = face > 0.12 ? `관측 미션: 지구에서 <b>한반도</b>를 찾아 눌러 보세요. ${isTouch ? '+ 버튼' : '휠이나 + 키'}로 확대하고, 드래그로 둘러볼 수 있어요.`
+    const night = scope.lit(127.8, 37) < 0;
+    h = face > 0.12 ? `관측 미션: 지구에서 <b>한반도</b>를 찾아 눌러 보세요. ${isTouch ? '+ 버튼' : '휠이나 + 키'}로 확대하고, 드래그로 둘러볼 수 있어요.${night && !scope.long ? '<br>지금 한반도는 <b>밤</b>이라 어두워요. <b>🌙 장노출</b>을 켜 보세요.' : ''}`
       : `관측 미션: <b>한반도</b>는 지금 지구 반대편이라 보이지 않아요. 대신 지구를 <b>1분</b> 동안 지켜보면 관측이 끝납니다. (${Math.max(0, 60 - Math.floor(earthWatch))}초 남음)`;
   } else if (scopeKey === 'venus') {
     h = `관측 미션: 금성도 달처럼 모양이 변합니다. 지금 금성은 <b>어떤 모양</b>인가요?<div class="opts">${VENUS_SHAPES.map(([k, n]) => `<button data-ans="${k}">${n}</button>`).join('')}</div>`;
