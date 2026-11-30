@@ -8,7 +8,7 @@ const EARTH_DIST = 900;
 const D2R = Math.PI / 180;
 
 // 황도 좌표(경도, 위도) -> 황도 기준 단위벡터 (Y = 황도 북극)
-function eclDir(lonDeg, latDeg) {
+export function eclDir(lonDeg, latDeg) {
   const lo = lonDeg * D2R, la = latDeg * D2R;
   return new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo));
 }
@@ -123,15 +123,15 @@ export class Sky {
     this.sunU = { value: new THREE.Vector3(0, 1, 0) };
     // 지구 사진(낮·밤 불빛·구름)은 불러오는 동안 손그림 지구를 먼저 보여 줌
     const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
-    this.earthU = { day: { value: earthTexture() }, night: { value: black }, photo: { value: 0 } };
+    this.earthU = { day: { value: earthTexture() }, night: { value: black }, photo: { value: 0 }, lift: { value: 0 } };   // lift: 망원경으로 볼 때 밤쪽을 희미하게 밝힘
     const eMat = new THREE.ShaderMaterial({
       uniforms: { ...this.earthU, sunDir: this.sunU },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.0); vV=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w;} `,
-      fragmentShader: `uniform sampler2D day; uniform sampler2D night; uniform float photo; uniform vec3 sunDir; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      fragmentShader: `uniform sampler2D day; uniform sampler2D night; uniform float photo; uniform float lift; uniform vec3 sunDir; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
         void main(){
           vec3 n=normalize(vN); vec3 c=texture2D(day,vUv).rgb; float d=dot(n,sunDir); float lit=smoothstep(-0.08,0.22,d);
           vec3 lights=max(texture2D(night,vUv).rgb-0.06,0.0)*2.4*photo;                       // 밤쪽 도시 불빛
-          vec3 dark=c*0.035+vec3(0.012,0.018,0.04)+lights*(1.0-smoothstep(-0.15,0.05,d));
+          vec3 dark=c*(0.035+lift)+vec3(0.012,0.018,0.04)+lights*(1.0-smoothstep(-0.15,0.05,d));
           float ocean=photo*smoothstep(0.06,0.16,c.b-max(c.r,c.g));            // 바다에만 햇빛 반짝임
           float glint=pow(max(dot(reflect(-sunDir,n),normalize(vV)),0.0),140.0)*ocean*0.55;
           vec3 dayc=c*(0.25+0.85*max(d,0.0))+vec3(1.0,0.95,0.85)*glint;
@@ -149,10 +149,10 @@ export class Sky {
     this.loadEarthPhotos();
     this.earthSpin.add(this.clouds);
     const atm = new THREE.Mesh(new THREE.SphereGeometry(earthR * 1.06, 48, 24), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
-      uniforms: { sunDir: this.sunU },
+      uniforms: { sunDir: this.sunU, k: this.atmK = { value: 1.4 }, p: this.atmP = { value: 3.0 } },   // 망원경으로 보면 대기를 얇게 (k·p를 바꿈)
       vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.0); vV=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `uniform vec3 sunDir; varying vec3 vN; varying vec3 vV; void main(){ float rim=pow(1.0-abs(dot(vN,vV)),3.0); float lit=smoothstep(-0.2,0.4,dot(vN,sunDir)); gl_FragColor=vec4(vec3(0.35,0.6,1.0)*rim*lit*1.4, 1.0); }` }));
-    this.earth.add(atm);
+      fragmentShader: `uniform vec3 sunDir; uniform float k; uniform float p; varying vec3 vN; varying vec3 vV; void main(){ float rim=pow(1.0-abs(dot(vN,vV)),p); float lit=smoothstep(-0.2,0.4,dot(vN,sunDir)); gl_FragColor=vec4(vec3(0.35,0.6,1.0)*rim*lit*k, 1.0); }` }));
+    this.earth.add(atm); this.atm = atm;
     this.earthR = earthR;
     this.frame = new THREE.Quaternion();
     this.sunDir = new THREE.Vector3(0, 1, 0); this.earthDir = new THREE.Vector3(0, 0.5, -1).normalize();
@@ -214,6 +214,9 @@ export class Sky {
       L.load(base + 'earth_clouds.jpg', c => { this.cloudU.map.value = prep(c, false); this.cloudU.photo.value = 1; });
     }, undefined, () => console.warn('[p91] 지구 사진을 불러오지 못해 손그림 지구를 씁니다'));
   }
+
+  // 황도 좌표 → 지금 하늘(달 위 관측자 틀) 방향
+  skyDir(lonDeg, latDeg) { return eclDir(lonDeg, latDeg).applyQuaternion(this.frame).normalize(); }
 
   animate(dt) { this.clouds.rotation.y += dt * 0.004; }
   // 카메라를 따라다니게 해서 하늘이 무한히 멀어 보이게

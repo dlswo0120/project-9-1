@@ -10,6 +10,13 @@ import { makeAstronaut, animate, setSuitColor, ST } from './astronaut.js';
 import { Net, cleanText } from './net.js';
 import { QUALITY, savedQuality, storeQuality, makeEnvironment, Post } from './gfx.js';
 import { ChatLog } from './chatlog.js';
+import { TrashField } from './trash.js';
+import { buildPlaces, nearPlace, PLACES } from './buildings.js';
+import { Scope, distanceFromMoon, fmtKm, fmtLight } from './scope.js';
+import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG } from './economy.js';
+import { Bank, bankMessage } from './bank.js';
+import { SkyTrash } from './skytrash.js';
+import { Mine } from './mine.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -29,6 +36,11 @@ const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 50
 const sky = new Sky(scene); sky.stars.material.uniforms.uPx.value = PR;
 scene.add(buildGround()); scene.add(buildRocks()); buildVillageMarkers(scene);
 const steps = new Footprints(scene);
+const trash = new TrashField(scene);
+const skyTrash = new SkyTrash(scene, trash.glint);
+const mine = new Mine(scene);
+const places = buildPlaces(scene);
+const scope = new Scope(sky);
 
 const ambient = new THREE.AmbientLight(0x9aa6c8, 0.4); scene.add(ambient);
 const sunLight = new THREE.DirectionalLight(0xfff4e6, 2.2); sunLight.castShadow = true;
@@ -48,12 +60,13 @@ const earthshine = new THREE.DirectionalLight(0x8fb4ff, 0.45); scene.add(earthsh
 })();
 
 // ---------- 나 ----------
-const me = { pos: new THREE.Vector3(0, 0, 4), vel: new THREE.Vector3(), yaw: Math.PI, state: ST.IDLE, onGround: true, mode: null, view: false, hp: 100, tired: false, signal: null, runToggle: false, stepAcc: 0, stepSide: 1 };
+const me = { batt: 100, coolT: 0, pos: new THREE.Vector3(0, 0, 4), vel: new THREE.Vector3(), yaw: Math.PI, state: ST.IDLE, onGround: true, mode: null, view: false, hp: 100, tired: false, signal: null, runToggle: false, stepAcc: 0, stepSide: 1 };
 me.pos.y = groundY(me.pos.x, me.pos.z);
 const meAstro = makeAstronaut(SUIT_COLORS[0]); scene.add(meAstro.group);
 
 let progress = null, startedAt = 0, lastInput = performance.now();
 const net = new Net();
+const bank = new Bank(net);
 if (!isTouch) document.body.classList.add('pc');
 let blockTarget = null;
 const chatLog = new ChatLog({ isTouch, onAskBlock: t => {
@@ -104,12 +117,20 @@ const keys = new Set(); let chatOpen = false;
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 글자 입력 중에는 게임 조작 안 함
   if (chatOpen) { if (e.key === 'Escape') closeChat(); else $('chatIn').focus(); return; }   // 창은 열렸는데 글자가 밖으로 새면 입력창으로 되돌림
-  if (e.key === 'Escape') { if (isOpen('blockAsk')) $('blockNo').onclick(); else if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
+  if (e.key === 'Escape') { if (isOpen('blockAsk')) $('blockNo').onclick(); else if (scope.active) closeScope(); else if (isOpen('trade')) closePanel('trade'); else if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
   if (started && (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') && !isOpen('guide')) { togglePanel('mapFull'); return; }
   if (started && (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') && !isOpen('guide')) { togglePanel('inv'); return; }
+  if (isOpen('story')) { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); $('stNext').click(); } else if (e.key === 'Escape') closeStory(); return; }
+  if (started && fish) { if (['e', 'E', 'ㄷ', ' '].includes(e.key)) { e.preventDefault(); if (!e.repeat) fishHit(); return; } if (e.key === 'Escape') { endFish(false, true); return; } }
+  if (started && scope.active && (e.key === 't' || e.key === 'T' || e.key === 'ㅅ')) { closeScope(); return; }
+  if (started && scope.active && (e.key === '+' || e.key === '=')) { scope.zoom(0.8); return; }
+  if (started && scope.active && (e.key === '-' || e.key === '_')) { scope.zoom(1.25); return; }
   if (!started || modalOpen()) return;
   if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
-  const k = e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
+  const k = ({ 'ㄷ': 'e', 'ㅂ': 'q', 'ㅅ': 't' })[e.key] || e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
+  if (k === 'e' && !e.repeat) useAction();
+  if (k === 'q' && !e.repeat) cycleTool();
+  if (k === 't' && !e.repeat) openScope();
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'c') toggleMode('sit');
   if (k === 'z') toggleMode('lie');
@@ -117,23 +138,24 @@ addEventListener('keydown', e => {
   if (k === 'h' || k === '?') openGuide(0);
   if ('12345'.includes(k)) doSignal(SIGNALS[+k - 1].key);
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('keyup', e => { const k = ({ 'ㄷ': 'e', 'ㅂ': 'q', 'ㅅ': 't' })[e.key] || e.key.toLowerCase(); keys.delete(k); });
 addEventListener('blur', () => keys.clear());
 
 // 시점 드래그 (마우스 / 터치 오른쪽 절반)
 const cam = { yaw: Math.PI, pitch: 0.16, dist: 7, lookYaw: 0, lookPitch: 0.9 };
 let drag = null;
-renderer.domElement.addEventListener('pointerdown', e => { if (isTouch && e.clientX < innerWidth * 0.4) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointerdown', e => { if (!scope.active && isTouch && e.clientX < innerWidth * 0.4) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (scope.active) { scope.drag(dx, dy); return; }
   const s = isTouch ? 0.006 : 0.005;
   if (me.mode === 'lie' && me.view) { cam.lookYaw -= dx * s; cam.lookPitch = THREE.MathUtils.clamp(cam.lookPitch + dy * s, 0.05, 1.5); }
   else { cam.yaw -= dx * s; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * s, -0.15, 1.2); }
   lastInput = performance.now();
 });
-renderer.domElement.addEventListener('pointerup', () => { drag = null; });
-renderer.domElement.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 4.2, 16); }, { passive: true });
+renderer.domElement.addEventListener('pointerup', e => { if (drag && scope.active && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) scopeTap(e.clientX, e.clientY); drag = null; });
+renderer.domElement.addEventListener('wheel', e => { if (scope.active) { scope.zoom(e.deltaY > 0 ? 1.12 : 0.89); return; } cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 4.2, 16); }, { passive: true });
 
 // 모바일 조이스틱
 const stick = { x: 0, y: 0, id: null };
@@ -148,7 +170,12 @@ const stick = { x: 0, y: 0, id: null };
   $('bRun').onclick = () => { me.runToggle = !me.runToggle; $('bRun').classList.toggle('on', me.runToggle); };
   $('bSit').onclick = () => toggleMode('sit');
   $('bLie').onclick = () => toggleMode('lie');
+  const use = $('bUse');
+  use.addEventListener('pointerdown', e => { e.preventDefault(); use.setPointerCapture(e.pointerId); useHeld = true; useAction(); lastInput = performance.now(); });
+  const up = () => { useHeld = false; }; use.addEventListener('pointerup', up); use.addEventListener('pointercancel', up);
+  $('bTool').onclick = () => cycleTool();
 })();
+let useHeld = false;
 
 // 수신호 메뉴·채팅
 const sigMenu = $('sigMenu');
@@ -223,6 +250,13 @@ function updateHud() {
   $('stPlace').textContent = placeName();
   $('stTime').textContent = fmtTime(progress.play_seconds);
   $('stPouch').textContent = pouchSummary(progress.inventory);
+  $('stMoney').textContent = `🍬 ${(progress.money | 0).toLocaleString()}`;
+  const tl = TOOL[progress.inventory.equip];
+  $('stTool').textContent = tl ? `${tl.icon} ${tl.name}${tl.key === 'vacuum' ? ` · 배터리 ${Math.round(me.batt)}%` : ''}` : '-';
+  $('bTool').textContent = tl ? tl.icon : '✋';
+  $('quest').style.top = Math.round($('status').getBoundingClientRect().bottom + 8) + 'px';   // 상태창 바로 아래
+  $('stClean').textContent = `🌙 ${(cleanRatio() * 100).toFixed(1)}% · ${bank.soldKg.toFixed(1)}kg`;
+  updateQuest();
 }
 function updateHp(dt) {
   const rate = me.running ? -7 : ({ [ST.IDLE]: 2, [ST.WALK]: 0.5, [ST.RUN]: -7, [ST.AIR]: 0, [ST.SIT]: 7, [ST.LIE]: 12 }[me.state] ?? 0);   // 캥거루 달리기는 대부분 공중이라 '달리려는 중'으로 셈
@@ -248,6 +282,7 @@ let started = false, chosenColor = SUIT_COLORS[0];
     if (prev?.suit_color) { const i = SUIT_COLORS.indexOf(prev.suit_color); if (i >= 0) sw.children[i].click(); }
     progress = { nickname: '', suit_color: chosenColor, money: 0, scope_level: 1, play_seconds: 0, active_seconds: 0, lie_seconds: 0, jumps: 0, milestones: {}, ...(prev || {}) };
     progress.inventory = normInventory(prev?.inventory);
+    await bank.load(progress); setFactor(bank.online ? bank.factor : null);
     $('introMsg').textContent = authed ? (prev ? `다시 왔군요. 지금까지 ${fmtTime(progress.play_seconds)} 머물렀습니다` : '') : '기록은 이 기기에만 저장됩니다';
     $('start').disabled = false;
   });
@@ -264,7 +299,10 @@ async function start() {
   myTag.querySelector('.nm').textContent = nick;
   updateHud(); toast('달에 내렸습니다. 정면 위를 보세요, 지구가 있습니다', 5);
   net.saveProgress(progress);
-  if (!progress.milestones.guide_seen) { openGuide(0); progress.milestones.guide_seen = new Date().toISOString(); }
+  if (!progress.milestones.guide_seen) { openGuide(0); progress.milestones.guide_seen = new Date().toISOString(); progress.milestones.guide_v2 = progress.milestones.guide_seen; }
+  else if (!progress.milestones.guide_v2) { openGuide(2); progress.milestones.guide_v2 = new Date().toISOString(); }
+  progress.milestones.guide_v3 ||= new Date().toISOString();
+  bank.daily(progress).then(b => { if (b) { toast(`☀️ 오늘 첫 방문 보너스 +${b} 별사탕`, 4); updateHud(); save(); } }).catch(() => {});
   await connect();
 }
 async function connect() {
@@ -274,12 +312,43 @@ async function connect() {
 }
 let sessionStart = 0;
 
+// ---------- 시작 전 이야기 (처음 한 번, 메뉴에서 다시 보기) ----------
+const STORY = [
+  { t: '별이 사라진 밤', b: '머지않은 미래.\n지구의 밤하늘에서 별이 하나둘 사라졌습니다.\n고장 난 위성과 로켓 조각이 궤도를 가득 메워,\n올려다보면 반짝이는 건 <b>쓰레기</b>뿐이었습니다.\n사람들은 말했습니다. "이제 하늘은 별 볼 일 없어."' },
+  { t: '쓰레기가 떨어지는 곳', b: '궤도에서 밀려난 쓰레기는 하나둘 <b>달</b>로 떨어졌습니다.\n조용하던 달은 어느새\n태양계에서 가장 큰 쓰레기장이 되었습니다.' },
+  { t: '달토끼 방앗간', b: '그래도 달에는 아직 떡을 찧는 토끼 둘이 살고 있었습니다.\n꼼꼼한 토끼와 대충 토끼.\n둘은 주워 온 쓰레기를 빻고 또 빻아\n반짝이는 <b>별사탕</b>으로 바꿔 줍니다.' },
+  { t: 'Project 9+1', b: '그렇게 시작된 계획이 있습니다.\n달을 치우고, 별사탕으로 망원경을 한 단계씩 바꾸며\n지구에서 해왕성까지 <b>아홉 개의 천체</b>를 다시 바라보는 일.\n이름하여 <b>Project 9+1</b>.' },
+  { t: '+1', b: '+1이 무엇인지는 아무도 알려 주지 않습니다.\n북쪽 천문대의 석판에는 아홉 개의 자리와\n<b>빈칸 하나</b>가 그려져 있을 뿐입니다.\n작고 하찮아 목록에서 지워졌지만,\n여전히 저 멀리 있는 무언가.' },
+  { t: '당신의 차례', b: '당신이 주운 쓰레기 한 조각, 바라본 행성 하나,\n그리고 이곳에서 보낸 시간은 모두 기록됩니다.\n언젠가 다시, <b>별 볼 일</b>이 생기도록.\n\n이제 달에 내릴 시간입니다.' },
+];
+let storyPage = 0;
+function openStory() { storyPage = 0; keys.clear(); renderStory(); $('story').classList.remove('hidden'); document.body.classList.add('storyOn'); }
+function closeStory() { $('story').classList.add('hidden'); document.body.classList.remove('storyOn'); try { localStorage.setItem('p91_story_seen', '1'); } catch { /* 저장 불가 */ } if (progress) progress.milestones.story_seen ||= new Date().toISOString(); }
+function renderStory() {
+  const p = STORY[storyPage];
+  $('stNo').textContent = `${storyPage + 1} / ${STORY.length}`;
+  $('stT').innerHTML = p.t; $('stB').innerHTML = p.b;
+  for (const el of [$('stT'), $('stB')]) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }   // 넘길 때마다 다시 떠오르게
+  $('stDots').innerHTML = STORY.map((_, i) => `<i class="${i === storyPage ? 'on' : ''}"></i>`).join('');
+  const last = storyPage === STORY.length - 1;
+  $('stNext').textContent = last ? (started ? '닫기' : '🚀 달에 내리기') : '다음';
+  $('stSkip').classList.toggle('hidden', last);
+}
+$('stNext').onclick = () => { if (storyPage < STORY.length - 1) { storyPage++; renderStory(); } else closeStory(); };
+$('stSkip').onclick = closeStory;
+$('story').addEventListener('keydown', e => e.stopPropagation());
+$('storyBtn').onclick = () => { $('menu').classList.add('hidden'); openStory(); };
+try { if (!localStorage.getItem('p91_story_seen')) openStory(); } catch { openStory(); }
+
 // ---------- 안내(튜토리얼) ----------
 const GUIDE = [
-  { t: '어서 와요, 달 청소부', b: `오래전부터 사람들이 버린 위성 조각과 볼트가 달에 쌓였습니다.<br>쓰레기를 주워 팔고, 그 돈으로 망원경을 하나씩 바꾸며 <b>지구부터 해왕성까지</b> 차례로 바라보는 게임입니다.<br><br><span class="dim">지금은 0단계입니다. 달을 걷고, 앉고, 누워서 하늘을 볼 수 있습니다. 쓰레기 줍기와 상점은 다음 단계에서 열립니다.</span>` },
+  { t: '어서 와요, 달 청소부', b: `오래전부터 사람들이 버린 위성 조각과 볼트가 달에 쌓였습니다.<br>쓰레기를 주워 팔고, 그 돈으로 망원경을 하나씩 바꾸며 <b>지구부터 해왕성까지</b> 차례로 바라보는 게임입니다.<br><br><span class="dim">지금 열려 있는 것: 쓰레기 줍기 · 달토끼 방앗간 · 상점 · 망원경 1~3단계(지구·금성·화성) · 낚싯대 · 서쪽 광산</span>` },
   { t: '움직이기', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
+  { t: '줍고 팔기', b: `달에 <b>반짝이는 더미</b>가 쓰레기입니다. 지도에는 노란 점으로 보입니다.<br>다가가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르면 손에 든 도구로 줍습니다.<br>· 🧹 <b>쓰레받기</b>(기본): 주변 작은 조각을 한 번에 쓸어 담기<br>· ✋ <b>맨손</b>: 하나씩 줍기 · 🌀 <b>청소기</b>(상점): 누르고 있으면 빨아들이기<br>도구는 ${isTouch ? '<b>도구</b> 버튼' : '<b>Q</b>'}로 바꿉니다.<br><br>주머니(3kg)가 차면 <b>🐰 달토끼 방앗간</b>에 가서 별사탕으로 바꾸세요. 매입가는 하루에 한 번 바뀝니다. 많이 팔수록 <b>달 청소도</b>가 올라갑니다.` },
+  { t: '낚시와 광산', b: `🎣 <b>낚싯대</b>(상점 1,500): 하늘에 떠다니는 위성 쓰레기 아래에서 ${isTouch ? '<b>낚기</b>' : '<b>E</b>'}로 줄을 던집니다. 움직이는 표시가 <b>초록 칸</b>에 오면 다시 누르세요. 두 번 맞추면 낚고, 세 번 놓치면 날아갑니다.<br><br>⛏️ <b>곡괭이</b>(상점 2,500): <b>서쪽 마을 우주 광산</b>의 빛나는 광맥을 여러 번 내려쳐 광물을 캡니다. 결정 색깔로 광물을 알 수 있어요(하늘색이 가장 귀한 헬륨-3).<br>서쪽 마을은 <b>청소기와 곡괭이</b>가 있어야 들어갈 수 있습니다.<br><br>🎒 무거운 것을 많이 담으려면 <b>가방</b>이 필요합니다. 큰 가방은 망원경 단계가 오를 때 열립니다.` },
+  { t: '망원경으로 보기', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>금성 망원경 900 · 화성 망원경 1,100 별사탕<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
   { t: '쉬면서 바라보기', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
-  { t: '함께하기', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 가까이 있는 사람에게만 말풍선이 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
+  { t: '함께하기', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 같은 구역 모두의 기록창에 남고, 가까운 사람에게는 말풍선으로도 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
 ];
 let guidePage = 0;
 function openGuide(i) { guidePage = i; keys.clear(); renderGuide(); $('guide').classList.remove('hidden'); }
@@ -297,7 +366,7 @@ $('guideSkip').onclick = closeGuide;
 $('helpBtn').onclick = () => openGuide(0);
 
 // ---------- 떠나기 / 다시 내리기 ----------
-function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv', 'blockAsk'].some(isOpen); }
+function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv', 'blockAsk', 'trade', 'scopeUi', 'fishUi', 'story'].some(isOpen); }
 function isOpen(id) { return !$(id).classList.contains('hidden'); }
 
 // ---------- 지도 · 소지품 ----------
@@ -305,25 +374,29 @@ const mini = new MiniMap($('mini')), full = new FullMap($('bigmap'));
 let invTab = 'pouch';
 function closePanel(id) { $(id).classList.add('hidden'); }
 function togglePanel(id) {
-  const open = !isOpen(id); ['mapFull', 'inv'].forEach(closePanel); $('menu').classList.add('hidden');
+  const open = !isOpen(id); ['mapFull', 'inv', 'trade'].forEach(closePanel); $('menu').classList.add('hidden');
   if (!open) return;
   keys.clear(); $(id).classList.remove('hidden');
-  if (id === 'inv') renderInventory($('inv'), invTab, progress.inventory, progress.money | 0);
+  if (id === 'inv') renderInv();
   if (id === 'mapFull') { full.draw(mapState()); renderMapLegend(); }
 }
 function mapState() {
-  return { me: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, earth: sky.earthDir,
+  return { me: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, earth: sky.earthDir, places: PLACES, piles: trash.pileSpots(), sky: skyTrash.spots(), westOpen: !!progress && westOpen(),
     others: [...others.values()].filter(o => o.target).map(o => ({ x: o.pos.x, z: o.pos.z, n: o.tag.querySelector('.nm').textContent })) };
 }
 function renderMapLegend() {
-  $('mapLegend').innerHTML = VILLAGE_LIST.map(v => `<div><i style="background:${v.color}"></i><b>${v.name}</b> <span class="dim">${v.sub}</span><br><span class="${v.open ? 'ok' : 'dim'}">${v.open ? '✔ ' : '🔒 '}${v.cond}</span></div>`).join('');
+  const ok = v => v.open || (v.key === 'west' && westOpen());
+  $('mapLegend').innerHTML = VILLAGE_LIST.map(v => `<div><i style="background:${v.color}"></i><b>${v.name}</b> <span class="dim">${v.sub}</span><br><span class="${ok(v) ? 'ok' : 'dim'}">${ok(v) ? '✔ ' : '🔒 '}${v.cond}</span></div>`).join('')
+    + `<div class="dim" style="grid-column:1/-1">🟡 바닥 쓰레기 · 🔵 하늘 쓰레기(낚싯대) · 🐰 방앗간 · 🛒 상점</div>`;
 }
 $('mapBox').onclick = () => togglePanel('mapFull');
 if (isTouch) { $('mapBox').querySelector('span').textContent = '지도'; $('mapFull').querySelector('.mhead span').textContent = '위쪽이 북쪽(지구 쪽)'; }
 $('mapClose').onclick = () => closePanel('mapFull');
 $('invBtn').onclick = () => togglePanel('inv');
 $('invClose').onclick = () => closePanel('inv');
-document.querySelectorAll('.itab').forEach(b => { b.onclick = () => { invTab = b.dataset.t; renderInventory($('inv'), invTab, progress.inventory, progress.money | 0); }; });
+document.querySelectorAll('.itab').forEach(b => { b.onclick = () => { invTab = b.dataset.t; renderInv(); }; });
+function renderInv() { renderInventory($('inv'), invTab, progress.inventory, progress.money | 0, isTouch, `${(cleanRatio() * 100).toFixed(1)}% (판 쓰레기 ${bank.soldKg.toFixed(1)}kg / ${CLEAN_GOAL_KG}kg)`); }
+$('invBody').addEventListener('click', e => { const b = e.target.closest('.equip'); if (b) { equipTool(b.dataset.k); renderInv(); } });
 $('menuBtn').onclick = () => { $('menu').classList.toggle('hidden'); $('qMenu').classList.add('hidden'); $('sigMenu').classList.add('hidden'); };
 ['helpBtn', 'leaveBtn'].forEach(id => $(id).addEventListener('click', () => $('menu').classList.add('hidden')));
 function askLeave() { keys.clear(); $('leaveAsk').classList.remove('hidden'); }
@@ -358,7 +431,8 @@ function showPlayUi(on) {
   else $('keys').classList.toggle('hidden', !on);
   $('mapBox').classList.toggle('hidden', !on);
   chatLog.setPlaying(on); if (!on && chatOpen) closeChat();
-  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv'].forEach(closePanel); }
+  $('quest').classList.toggle('hidden', !on); if (!on) $('actHint').classList.add('hidden');
+  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv', 'trade'].forEach(closePanel); if (scope.active) closeScope(); }
 }
 // 조작법 상자 (PC): 접기 상태를 기억
 (function keysBox() {
@@ -373,6 +447,321 @@ addEventListener('beforeunload', e => { if (started) { net.saveProgress(progress
 // 저장: 1분마다, 창을 떠날 때
 setInterval(() => { if (started) net.saveProgress(progress); }, 60000);
 addEventListener('visibilitychange', () => { if (document.hidden && started) net.saveProgress(progress); });
+
+// ---------- 1단계: 줍기 · 팔기 · 사기 · 망원경 ----------
+const st = () => (progress.milestones.stats ||= { picked: 0, kg: 0, earned: 0, spent: 0, sold: 0 });
+const obs = () => (progress.milestones.obs ||= {});
+const KEY = k => isTouch ? '' : `<kbd>${k}</kbd>`;
+let fullWarnT = 0, hintKey = '', nearTrashSeen = false;
+const save = () => net.saveProgress(progress);
+
+function equipTool(k, quiet) {
+  const inv = progress.inventory; if (!inv.tools.includes(k)) return;
+  inv.equip = k; updateHud();
+  const ms = progress.milestones; ms.equipped ||= {};
+  if (!quiet) toast(`${TOOL[k].icon} ${TOOL[k].name}을(를) 들었습니다`);
+  if (!ms.equipped[k] && TOOL[k].how) { ms.equipped[k] = 1; setTimeout(() => toast(TOOL[k].how(isTouch).replace(/<[^>]+>/g, ''), 7), quiet ? 0 : 1600); }
+}
+function cycleTool() {
+  if (!started || modalOpen()) return;
+  const inv = progress.inventory, own = TOOLS.filter(t => inv.tools.includes(t.key) && !t.later).map(t => t.key);
+  equipTool(own[(own.indexOf(inv.equip) + 1) % own.length]);
+}
+// 주머니·가방에 담기. 못 담으면 false
+function collect(it) {
+  const where = stash(progress.inventory, it.k);
+  if (!where) { if (performance.now() - fullWarnT > 4000) { fullWarnT = performance.now(); toast(progress.inventory.bag ? '주머니와 가방이 가득 찼어요. 달토끼 방앗간에서 파세요' : '주머니가 가득 찼어요(3kg). 달토끼 방앗간에서 파세요'); } return false; }
+  trash.take(it, progress.inventory.equip === 'vacuum' ? 1.6 : 1);
+  const S = st(); S.picked++; S.kg = +(S.kg + ITEMS[it.k].kg).toFixed(2);
+  if (S.picked === 1) toast(`${ITEMS[it.k].icon} ${ITEMS[it.k].name}을(를) 주웠습니다! 주머니가 차면 달토끼 방앗간(🐰)에서 팔 수 있어요`, 6);
+  return true;
+}
+// E / 줍기 버튼: 가게 앞이면 가게, 아니면 손에 든 도구 쓰기
+const westOpen = () => ['vacuum', 'pick'].every(k => progress.inventory.tools.includes(k));
+function useAction() {
+  if (fish) { fishHit(); return; }
+  if (!started || modalOpen()) return;
+  const pl = nearPlace(me.pos.x, me.pos.z);
+  if (pl) { openTrade(pl.key); return; }
+  if (me.mode) setMode(null);
+  const tool = progress.inventory.equip;
+  if (tool === 'vacuum') return;                                   // 청소기는 누르고 있는 동안 updateWork에서
+  if (me.coolT > 0) return;
+  if (tool === 'rod') {
+    const d = skyTrash.nearest(me.pos);
+    if (d) startFish(d); else toast(skyTrash.nearest(me.pos, 30) ? '조금 더 가까이(9m 안) 가서 던지세요' : '하늘에 반짝이며 떠다니는 위성 쓰레기를 찾아보세요 (지도에 하늘색 점)', 2.5);
+    return;
+  }
+  if (tool === 'pick') {
+    const n = mine.nearest(me.pos);
+    if (!n) { toast(mine.inside(me.pos.x, me.pos.z, 30) ? '빛나는 결정이 박힌 광맥 바로 앞에서 캐세요' : '곡괭이는 서쪽 마을 우주 광산에서 씁니다', 2.5); return; }
+    me.coolT = 0.55;
+    const got = mine.hit(n);
+    if (got) { const where = stash(progress.inventory, got); if (where) { const S = st(); S.mined = (S.mined || 0) + 1; toast(`⛏️ ${ITEMS[got].icon} ${ITEMS[got].name}을(를) 캤습니다!`, 2.5); } else toast('가방이 가득 찼어요. 달토끼 방앗간에서 파세요', 3); updateHud(); }
+    return;
+  }
+  if (tool === 'dustpan') {
+    const small = trash.within(me.pos, 2.4, true);
+    if (small.length) { let n = 0; for (const it of small) if (collect(it)) n++; if (n) { me.coolT = 1.6; if (n > 1) toast(`🧹 작은 조각 ${n}개를 쓸어 담았습니다`, 1.6); } updateHud(); return; }
+  }
+  const it = trash.nearest(me.pos, 1.7);
+  if (it) { if (collect(it)) me.coolT = 1.5; updateHud(); return; }
+  const far = trash.nearest(me.pos, 8);
+  toast(far ? '조금 더 가까이 가서 주워 보세요' : '주변에 주울 것이 없어요. 반짝이는 더미를 찾아보세요 (지도에 노란 점)', 2.5);
+}
+function updateWork(dt) {
+  const now = performance.now(), rdt = Math.min(1, (now - (me.lastWork || now)) / 1000); me.lastWork = now;
+  me.coolT = Math.max(0, me.coolT - rdt);                             // 화면이 느린 기기에서도 실제 시간대로
+  const inv = progress.inventory, holding = (keys.has('e') || useHeld) && !modalOpen() && !chatOpen;
+  if (inv.equip === 'vacuum') {
+    if (holding && me.batt > 0 && !me.vacRest) {
+      me.batt = Math.max(0, me.batt - 2.5 * dt);
+      for (const it of trash.within(me.pos, 5)) if (!collect(it)) break;
+      if (me.batt <= 0) { me.vacRest = true; toast('청소기 배터리가 다 됐어요. 쓰지 않으면 다시 찹니다', 3); }
+    } else { me.batt = Math.min(100, me.batt + 4 * dt); if (me.vacRest && me.batt >= 30) me.vacRest = false; }
+  }
+  // 안내: 가게 / 가장 가까운 쓰레기
+  if (Math.floor(t * 8) === Math.floor((t - dt) * 8)) return;
+  const pl = nearPlace(me.pos.x, me.pos.z); let hint = '', btn = '줍기';
+  const tl = inv.equip, special = tl === 'rod' || tl === 'pick';
+  const near = special ? null : trash.nearest(me.pos, 6);
+  trash.showRing(pl ? null : near);
+  if (fish) { hint = ''; btn = '당기기'; }
+  else if (pl) { hint = `${KEY('E')}${pl.icon} ${pl.name} · ${pl.key === 'mill' ? '쓰레기 팔기' : '도구·망원경 사기'}`; btn = pl.key === 'mill' ? '팔기' : '사기'; }
+  else if (tl === 'rod') {
+    btn = '낚기'; const d = skyTrash.nearest(me.pos), far = d ? null : skyTrash.nearest(me.pos, 30);
+    hint = d ? `${KEY('E')}🎣 줄 던지기 · 위성 쓰레기` : far ? `🎣 위성 쓰레기 아래로 가세요 (${Math.round(Math.hypot(far.g.position.x - me.pos.x, far.g.position.z - me.pos.z) - 9)}m 더)` : '';
+  } else if (tl === 'pick') {
+    btn = '캐기'; const n = mine.nearest(me.pos);
+    hint = n ? `${KEY('E')}⛏️ 캐기 · ${ITEMS[n.kind].icon} ${ITEMS[n.kind].name} (${n.hp}번 더)` : mine.inside(me.pos.x, me.pos.z) ? '⛏️ 빛나는 광맥 앞으로 가세요' : '';
+  }
+  else if (near) {
+    if (!nearTrashSeen && !st().picked) { nearTrashSeen = true; toast(isTouch ? '반짝이는 쓰레기 옆에서 줍기 버튼을 눌러 보세요' : '반짝이는 쓰레기 옆에서 E 키를 눌러 보세요', 5); }
+    const tool = inv.equip, small = trash.within(me.pos, 2.4, true).length, one = trash.nearest(me.pos, 1.7);
+    if (tool === 'vacuum') { const n = trash.within(me.pos, 5).length; hint = me.vacRest ? `🌀 배터리 충전 중 ${Math.round(me.batt)}%` : n ? `${KEY('E')}누르고 있기 · 빨아들이기 (${n}개)` : '🌀 쓰레기 5m 안으로 다가가세요'; btn = '빨기'; }
+    else if (tool === 'dustpan' && small > 1) { hint = `${KEY('E')}🧹 쓸어 담기 · 작은 조각 ${small}개`; btn = '쓸기'; }
+    else if (one) hint = `${KEY('E')}✋ 줍기 · ${ITEMS[one.k].icon} ${ITEMS[one.k].name}`;
+    else hint = '조금 더 가까이 가세요';
+  }
+  if (hint !== hintKey) { hintKey = hint; $('actHint').innerHTML = hint; $('actHint').classList.toggle('hidden', !hint || modalOpen()); }
+  $('bUse').textContent = btn;
+  if (inv.equip === 'vacuum' && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) updateHud();
+}
+
+// ── 낚싯대: 하늘 쓰레기 낚기 미니게임 ──
+let fish = null;
+function startFish(d) {
+  keys.clear(); if (me.mode) setMode(null);
+  fish = { d, hits: 0, miss: 0, x: 0, dir: 1, speed: (0.75 + Math.random() * 0.2) * (isTouch ? 0.85 : 1), zone: newZone(0.24) };   // 휴대폰은 조금 느리게
+  skyTrash.hook(d); $('fishUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); renderFish();
+}
+function newZone(w) { const a = 0.08 + Math.random() * (0.84 - w); return [a, a + w]; }
+function renderFish() {
+  if (!fish) return;
+  $('fishZone').style.left = fish.zone[0] * 100 + '%'; $('fishZone').style.width = (fish.zone[1] - fish.zone[0]) * 100 + '%';
+  $('fishMark').style.left = fish.x * 100 + '%';
+  $('fishCnt').innerHTML = `${'●'.repeat(fish.hits)}${'○'.repeat(2 - fish.hits)} <span class="dim">· 놓침 ${'✕'.repeat(fish.miss)}${'·'.repeat(3 - fish.miss)}</span>`;
+}
+function fishHit() {
+  if (!fish) return;
+  if (fish.x >= fish.zone[0] && fish.x <= fish.zone[1]) {
+    fish.hits++;
+    if (fish.hits >= 2) { endFish(true); return; }
+    fish.zone = newZone(0.18); fish.speed *= 1.25; toast('🎣 걸렸어요! 한 번 더!', 1.2);
+  } else {
+    fish.miss++;
+    if (fish.miss >= 3) { endFish(false); return; }
+    toast('놓쳤어요. 초록 칸에 들어왔을 때 누르세요', 1.5);
+  }
+  renderFish();
+}
+function endFish(ok, quiet) {
+  if (!fish) return;
+  const d = fish.d; fish = null; $('fishUi').classList.add('hidden'); hintKey = '#';
+  if (!ok) { skyTrash.release(d, false); if (!quiet) toast('위성 쓰레기가 멀리 날아갔어요', 2.5); return; }
+  const k = skyTrash.pickItem();
+  if (!stash(progress.inventory, k)) { skyTrash.release(d, false); toast('가방이 가득 차서 놓쳤어요. 방앗간에서 먼저 파세요', 3); return; }
+  skyTrash.release(d, true); const S = st(); S.fished = (S.fished || 0) + 1;
+  toast(`🎣 ${ITEMS[k].icon} ${ITEMS[k].name}을(를) 낚았습니다!`, 3); updateHud();
+}
+function updateFish(dt) {
+  if (!fish) return;
+  fish.x += fish.dir * fish.speed * dt;
+  if (fish.x > 1) { fish.x = 1; fish.dir = -1; } if (fish.x < 0) { fish.x = 0; fish.dir = 1; }
+  $('fishMark').style.left = fish.x * 100 + '%';
+}
+$('fishCancel').onclick = () => endFish(false, true);
+$('fishBar').addEventListener('pointerdown', e => { e.preventDefault(); fishHit(); });
+
+// ── 달토끼 방앗간 · 상점 ──
+let tradeKey = null, lastSale = null;
+function openTrade(key) { tradeKey = key; lastSale = null; keys.clear(); ['mapFull', 'inv'].forEach(closePanel); renderTrade(); $('trade').classList.remove('hidden'); $('actHint').classList.add('hidden'); }
+$('tradeClose').onclick = () => closePanel('trade');
+function renderTrade() {
+  const inv = progress.inventory, money = progress.money | 0, f = priceFactor();
+  $('tradeMoney').textContent = `🍬 별사탕 ${money.toLocaleString()}`;
+  let h = '';
+  if (tradeKey === 'mill') {
+    $('tradeT').textContent = '🐰 달토끼 방앗간';
+    const all = [...inv.pouch, ...inv.bagItems], lines = Object.keys(ITEMS).map(k => ({ k, n: all.filter(x => x.k === k).reduce((a, x) => a + x.n, 0) })).filter(x => x.n);
+    const total = Math.round(lines.reduce((a, x) => a + ITEMS[x.k].v * x.n, 0) * f);
+    h += `<div class="say">🐰 꼼꼼한 토끼: "오늘은 기본값의 <b>${Math.round(f * 100)}%</b>로 쳐 드려요. 매일 한국 시간 자정에 바뀌어요."</div>`;
+    if (lastSale) h += `<div class="say">🐰 대충 토끼: "${lastSale.n}개, ${lastSale.kg.toFixed(1)}kg 잘 받았어요!" <b>+${lastSale.pay.toLocaleString()} 🍬</b></div>`;
+    if (lines.length) {
+      h += lines.map(x => `<div class="tline"><span class="ti">${ITEMS[x.k].icon}</span><span>${ITEMS[x.k].name} ×${x.n}</span><span class="dim">약 ${(ITEMS[x.k].v * x.n * f).toFixed(1)} 🍬</span></div>`).join('');
+      h += `<button class="bigbtn" id="sellAll">모두 팔기 · +${total.toLocaleString()} 🍬</button>`;
+    } else if (!lastSale) h += `<p class="dim">가져온 쓰레기가 없어요. 달에 반짝이는 더미를 주워 오면 별사탕으로 바꿔 드립니다.</p>`;
+    h += `<div class="tsec">오늘 매입가</div><div class="ilist">${Object.values(ITEMS).map(d => `<div><span>${d.icon} ${d.name}</span><span class="dim">${d.kg}kg · ${(d.v * f).toFixed(2)} 🍬</span></div>`).join('')}</div>
+      <p class="dim">작은 조각은 값이 싸지만 쓰레받기로 한 번에 쓸어 담을 수 있어요. 하늘 쓰레기와 광물은 무겁지만 비쌉니다.</p>${bank.online ? '' : '<p class="dim">지금은 서버에 연결되지 않아 이 기기에만 기록됩니다.</p>'}`;
+  } else {
+    $('tradeT').textContent = '🛒 상점';
+    h += `<div class="tsec">도구</div>` + TOOLS.filter(x => !x.base).map(x => {
+      const own = inv.tools.includes(x.key);
+      const btn = x.later ? `<span class="dim">${x.later}에 열림</span>` : own ? '<span class="dim">보유</span>' : `<button data-buy="tool:${x.key}" ${money < x.price ? 'disabled' : ''}>${x.price.toLocaleString()} 🍬</button>`;
+      return `<div class="tline ${x.later ? 'off' : ''}"><span class="ti">${x.icon}</span><span><b>${x.name}</b><br><span class="dim">${x.desc}</span></span>${btn}</div>`; }).join('');
+    const curKg = BAG[inv.bag]?.kg || 0, lvNow = progress.scope_level | 0 || 1;
+    h += `<div class="tsec">가방</div>` + BAGS.map(b => {
+      const own = inv.bag === b.key, smaller = b.kg <= curKg, locked = lvNow < b.needLv;
+      const btn = own ? '<span class="dim">들고 있음</span>' : smaller ? '<span class="dim">더 작음</span>' : locked ? `<span class="dim">🔒 망원경 ${b.needLv}단계</span>` : `<button data-buy="bag:${b.key}" ${money < b.price ? 'disabled' : ''}>${b.price.toLocaleString()} 🍬</button>`;
+      return `<div class="tline ${locked && !own ? 'off' : ''}"><span class="ti">🎒</span><span><b>${b.name}</b> · ${b.kg}kg<br><span class="dim">주머니 3kg + 가방 ${b.kg}kg = ${3 + b.kg}kg까지</span></span>${btn}</div>`; }).join('')
+      + `<p class="dim">큰 가방은 망원경 단계가 오를 때 열립니다. 새 가방을 사면 바꿔 들고, 안의 물건은 그대로 옮겨 담습니다.</p>`;
+    h += `<div class="tsec">망원경</div>` + SCOPES.filter(x => x.lv > 1).map(x => {
+      const lv = progress.scope_level | 0, prev = SCOPES.find(y => y.lv === x.lv - 1), seen = !!obs()[prev.key];
+      let btn;
+      if (x.later) btn = `<span class="dim">${x.later}</span>`;
+      else if (lv >= x.lv) btn = '<span class="dim">보유</span>';
+      else if (lv < x.lv - 1) btn = `<span class="dim">🔒 ${prev.name} 망원경 먼저</span>`;
+      else if (!seen) btn = `<span class="dim">🔒 ${prev.name} 관측 먼저</span>`;
+      else btn = `<button data-buy="scope:${x.lv}" ${money < x.price ? 'disabled' : ''}>${x.price.toLocaleString()} 🍬</button>`;
+      return `<div class="tline ${x.later ? 'off' : ''}"><span class="ti">🔭</span><span><b>${x.name} · ${x.scope}</b><br><span class="dim">${x.later ? '수성까지 빛으로 약 4.3분' : `관측 미션: ${x.mission}`}</span></span>${btn}</div>`; }).join('')
+      + `<p class="dim">망원경은 앞 단계 행성을 관측해야 살 수 있습니다. 이름은 가장 가까울 때 그 행성의 빛이 달까지 오는 시간입니다.</p>`;
+  }
+  $('tradeBody').innerHTML = h;
+}
+$('tradeBody').addEventListener('click', async e => {
+  if (bank.busy) return;
+  if (e.target.id === 'sellAll') {
+    bank.busy = true; e.target.disabled = true; e.target.textContent = '토끼가 무게를 다는 중…';
+    try {
+      const r = await bank.sell(progress); if (!r) return;
+      const S = st(); S.earned += r.pay; S.sold += r.n;
+      lastSale = r; toast(`🐰 ${r.n}개를 팔아 별사탕 ${r.pay.toLocaleString()}개를 받았습니다`, 3);
+      trash.setClean(cleanRatio());
+    } catch (err) { toast(`🐰 ${bankMessage(err)}`, 4); }
+    finally { bank.busy = false; renderTrade(); updateHud(); save(); }
+    return;
+  }
+  const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return;
+  const [kind, key] = b.dataset.buy.split(':');
+  const item = kind === 'tool' ? TOOL[key] : kind === 'bag' ? BAG[key] : SCOPES.find(x => x.lv === +key);
+  if (!item) return;
+  bank.busy = true; b.disabled = true;
+  try {
+    await bank.buy(progress, kind, kind === 'scope' ? item.key : key);
+    if (kind === 'tool') { equipTool(key, true); toast(`${item.icon} ${item.name}을(를) 샀습니다. 손에 들었어요`, 3); }
+    else if (kind === 'bag') toast(`🎒 ${item.name}을(를) 샀습니다. 이제 ${capOf(progress.inventory)}kg까지 들 수 있어요`, 4);
+    else { obs()[`bought_${item.key}`] = new Date().toISOString(); toast(`🔭 ${item.scope}을(를) 샀습니다. ${isTouch ? '망원경 버튼' : 'T 키'}으로 ${item.name}을 보세요`, 5); }
+  } catch (err) { toast(bankMessage(err), 4); }
+  finally { bank.busy = false; renderTrade(); updateHud(); save(); }
+});
+const cleanRatio = () => Math.min(1, bank.soldKg / CLEAN_GOAL_KG);
+
+// ── 망원경 ──
+let scopeKey = 'earth', earthWatch = 0, scopeMsg = '';
+function openScope(key) {
+  if (!started || (modalOpen() && !scope.active)) return;
+  const lv = progress.scope_level | 0 || 1, owned = SCOPES.filter(x => x.lv <= lv && !x.later);
+  if (!key) key = (owned.find(x => !obs()[x.key]) || owned[owned.length - 1]).key;
+  if (me.mode === 'lie' && me.view) toggleView();
+  scopeKey = key; scopeMsg = ''; earthWatch = 0; keys.clear();
+  scope.open(key, scene); $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
+  meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderScopeUi();
+  if (!progress.milestones.first_scope) progress.milestones.first_scope = new Date().toISOString();
+}
+function closeScope() { document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
+$('scopeBtn').onclick = () => scope.active ? closeScope() : openScope();
+$('scopeClose').onclick = closeScope;
+$('scopeIn').onclick = () => scope.zoom(0.75); $('scopeOut').onclick = () => scope.zoom(1.33);
+$('scopeTabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) openScope(b.dataset.k); });
+$('scopeMission').addEventListener('click', e => { const b = e.target.closest('[data-ans]'); if (b) venusAnswer(b.dataset.ans); });
+const VENUS_SHAPES = [['thin', '가느다란 초승달'], ['half', '반달'], ['full', '둥근 달에 가까움']];
+function venusTruth() { const f = scope.venusPhase(); return f < 0.35 ? 'thin' : f < 0.65 ? 'half' : 'full'; }
+function renderScopeUi() {
+  const S = SCOPES.find(x => x.key === scopeKey), d = distanceFromMoon(scopeKey), lv = progress.scope_level | 0 || 1;
+  $('scopeT').innerHTML = `🔭 ${S.scope} · <span>${S.name}</span>`;
+  const naked = scopeKey === 'earth' ? '맨눈으로는 두꺼운 빛 테두리, 망원경으로는 얇은 대기' : '맨눈으로는 작은 빛점, 망원경으로는 실제 모양과 얇은 대기';
+  $('scopeD').innerHTML = `오늘 달에서 <b>${fmtKm(d.km)}</b> · 빛으로 <b>${fmtLight(d.sec)}</b> 전에 출발한 모습<br>${naked}`;
+  $('scopeTabs').innerHTML = SCOPES.filter(x => !x.later).map(x => `<button data-k="${x.key}" class="${x.key === scopeKey ? 'on' : ''}" ${x.lv > lv ? 'disabled' : ''}>${obs()[x.key] ? '✔ ' : x.lv > lv ? '🔒 ' : ''}${x.name}</button>`).join('');
+  renderMission();
+}
+function renderMission() {
+  const done = obs()[scopeKey], S = SCOPES.find(x => x.key === scopeKey);
+  let h = '';
+  if (done) h = `✔ <b>${S.name} 관측 완료</b> · ${new Date(done.at).toLocaleDateString('ko-KR')} (그때 거리 ${fmtKm(done.km)})`;
+  else if (scopeKey === 'earth') {
+    const face = scope.facing(127.8, 37);
+    h = face > 0.12 ? `관측 미션: 지구에서 <b>한반도</b>를 찾아 눌러 보세요. ${isTouch ? '+ 버튼' : '휠이나 + 키'}로 확대하고, 드래그로 둘러볼 수 있어요.`
+      : `관측 미션: <b>한반도</b>는 지금 지구 반대편이라 보이지 않아요. 대신 지구를 <b>1분</b> 동안 지켜보면 관측이 끝납니다. (${Math.max(0, 60 - Math.floor(earthWatch))}초 남음)`;
+  } else if (scopeKey === 'venus') {
+    h = `관측 미션: 금성도 달처럼 모양이 변합니다. 지금 금성은 <b>어떤 모양</b>인가요?<div class="opts">${VENUS_SHAPES.map(([k, n]) => `<button data-ans="${k}">${n}</button>`).join('')}</div>`;
+  } else if (scopeKey === 'mars') {
+    h = `관측 미션: 화성의 북극이나 남극에 있는 <b>하얀 극관(얼음)</b>을 찾아 눌러 보세요.`;
+  }
+  if (scopeMsg) h += `<div class="dim" style="margin-top:6px">${scopeMsg}</div>`;
+  $('scopeMission').innerHTML = h;
+}
+async function completeObs(key, note) {
+  if (obs()[key] || bank.busy) return;
+  const d = distanceFromMoon(key), S = SCOPES.find(x => x.key === key), next = SCOPES.find(x => x.lv === S.lv + 1);
+  bank.busy = true;
+  try {
+    const reward = await bank.observe(progress, key, d.km);
+    scopeMsg = note || '';
+    toast(`🔭 ${S.name} 관측 완료! 지금 본 빛은 ${fmtLight(d.sec)} 전에 출발한 빛입니다${reward ? ` · 관측 보상 +${reward} 🍬` : ''}`, 6);
+    if (next && !next.later) setTimeout(() => toast(`상점에 ${next.name} 망원경(${next.scope})이 열렸습니다`, 5), 2500);
+  } catch (err) { scopeMsg = bankMessage(err); }
+  finally { bank.busy = false; renderScopeUi(); updateHud(); save(); }
+}
+function scopeTap(x, y) {
+  if (obs()[scopeKey]) return;
+  const p = scope.pick(x, y);
+  if (scopeKey === 'earth') {
+    if (!p) { scopeMsg = '지구 위를 눌러 주세요'; renderMission(); return; }
+    if (p.lon >= 124 && p.lon <= 131 && p.lat >= 33 && p.lat <= 43) { completeObs('earth', '찾았어요! 저기가 한반도입니다. 밤이면 도시 불빛이 보여요.'); return; }
+    scopeMsg = `누른 곳은 대략 ${p.lat >= 0 ? '북위' : '남위'} ${Math.abs(p.lat).toFixed(0)}°, ${p.lon >= 0 ? '동경' : '서경'} ${Math.abs(p.lon).toFixed(0)}° 근처예요. 한반도는 북위 33~43°, 동경 124~131°에 있어요.`;
+  } else if (scopeKey === 'mars') {
+    if (!p) { scopeMsg = '화성 위를 눌러 주세요'; renderMission(); return; }
+    if (Math.abs(p.lat) >= 62) { completeObs('mars', `찾았어요! ${p.lat > 0 ? '북극' : '남극'}의 극관은 얼음(물과 드라이아이스)으로 되어 있어요.`); return; }
+    scopeMsg = '거기는 극관이 아니에요. 화성의 맨 위나 맨 아래 하얀 부분을 찾아보세요.';
+  } else return;
+  renderMission();
+}
+function venusAnswer(a) {
+  if (obs().venus) return;
+  const ok = venusTruth(), pct = Math.round(scope.venusPhase() * 100);
+  if (a === ok) completeObs('venus', `맞아요! 지금 금성은 햇빛을 받는 면이 ${pct}%만 보입니다. 금성이 지구와 가까울수록 가늘어져요.`);
+  else { scopeMsg = '다시 자세히 보세요. 밝게 빛나는 부분의 모양을 보면 됩니다.'; renderMission(); }
+}
+function scopeTick() {
+  if (scopeKey === 'earth' && !obs().earth && scope.facing(127.8, 37) <= 0.12) { earthWatch += 0.5; if (earthWatch >= 60) completeObs('earth', '1분 동안 지구를 지켜봤어요. 한반도가 이쪽으로 돌아오면 다시 찾아보세요.'); else renderMission(); }
+}
+
+// ── 할 일 ──
+function updateQuest() {
+  if (!progress) return;
+  const S = st(), O = obs(), lv = progress.scope_level | 0 || 1, inv = progress.inventory, money = progress.money | 0;
+  let q;
+  if (!S.picked) q = `반짝이는 쓰레기 더미에 다가가 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 눌러 주워 보세요.`;
+  else if (!S.sold) q = loadOf(inv) > 0 ? `주머니가 차면 <b>달토끼 방앗간</b>(🐰)에 가져가 파세요. ${pouchSummary(inv)}` : '쓰레기를 주워 보세요.';
+  else if (!O.earth) q = `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 지구를 보고 한반도를 찾아보세요.`;
+  else if (lv < 2) q = money >= 900 ? '<b>상점</b>에서 금성 망원경(2.1광분)을 사세요.' : `별사탕 <b>900</b>개를 모아 금성 망원경을 사세요. (${money.toLocaleString()} / 900)`;
+  else if (!O.venus) q = `망원경으로 <b>금성</b>의 모양을 확인하세요.`;
+  else if (lv < 3) q = money >= 1100 ? '<b>상점</b>에서 화성 망원경(3.0광분)을 사세요.' : `별사탕 <b>1,100</b>개를 모아 화성 망원경을 사세요. (${money.toLocaleString()} / 1,100)`;
+  else if (!O.mars) q = `망원경으로 <b>화성</b>의 하얀 극관을 찾아보세요.`;
+  else if (!westOpen()) q = `망원경 1단계를 모두 마쳤어요! 이제 <b>상점</b>에서 청소기·곡괭이를 마련해 <b>서쪽 마을 우주 광산</b>을 열어 보세요. 낚싯대로 하늘 쓰레기도 낚을 수 있어요.`;
+  else q = `서쪽 광산에서 광물을 캐고, 하늘 쓰레기를 낚아 별사탕을 모으세요. 수성 망원경은 다음 단계에 열립니다. 달 청소도 ${(cleanRatio() * 100).toFixed(1)}%`;
+  if (q !== $('questT').innerHTML) $('questT').innerHTML = q;
+}
 
 // ---------- 매 프레임 ----------
 const clock = new THREE.Clock(); let t = 0, sendT = 0, lastSent = { x: 0, z: 0, r: 0, s: -1 }, hbT = 0;
@@ -402,6 +791,12 @@ function updateMe(dt) {
   // 갈 수 있는 범위
   const dxc = me.pos.x - PLAY_CENTER.x, dzc = me.pos.z - PLAY_CENTER.z, r = Math.hypot(dxc, dzc);
   if (r > PLAY_RADIUS) { me.pos.x = PLAY_CENTER.x + dxc * PLAY_RADIUS / r; me.pos.z = PLAY_CENTER.z + dzc * PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
+  // 서쪽 마을: 청소기와 곡괭이가 있어야 들어감
+  if (progress && mine.inside(me.pos.x, me.pos.z) && !westOpen()) {
+    const wx = me.pos.x - mine.center.x, wz = me.pos.z - mine.center.z, wr = Math.hypot(wx, wz) || 1, R = mine.r + 0.3;
+    me.pos.x = mine.center.x + wx / wr * R; me.pos.z = mine.center.z + wz / wr * R;
+    if (toastT <= 0) toast('⛏️ 서쪽 마을 우주 광산은 무선청소기와 곡괭이가 있어야 들어갈 수 있어요 (상점)', 4);
+  }
   const gy = groundY(me.pos.x, me.pos.z);
   if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) stampStep(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
   else if (me.pos.y > gy + 0.05) me.onGround = false;
@@ -501,6 +896,8 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
+  trash.update(dt, me.pos, t); places.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
   const sunUp = THREE.MathUtils.smoothstep(sky.sunDir.y, -0.04, 0.12);
@@ -510,11 +907,12 @@ function frame() {
   earthshine.intensity = 0.35 + 0.35 * (1 - sunUp); ambient.intensity = 0.38 + 0.12 * (1 - sunUp);
   chatLog.update();
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
-  post.render(scene, camera);
+  if (scope.active) { scope.update(new Date(), camera, dt); scope.render(renderer); if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) scopeTick(); }
+  else post.render(scene, camera);
   if (started && !fpsWarned && quality !== 'low') { fpsAcc += dt; fpsN++; if (fpsAcc > 8) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24) { fpsWarned = true; toast('화면이 느리면 오른쪽 "그래픽"에서 한 단계 낮춰 보세요', 6); } } }
   requestAnimationFrame(frame);
 }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.resize(); });
+addEventListener('resize', () => { if (scope.active) scope.update(new Date(), camera, 0); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.resize(); });
 
 // ---------- 그래픽 설정 ----------
 const post = new Post(renderer, scene, camera);
@@ -540,5 +938,6 @@ let fpsAcc = 0, fpsN = 0, fpsWarned = false;
 // 시작 전 배경: 착륙 광장에서 지구 쪽 바라보기
 cam.yaw = Math.atan2(sky.earthDir.x, sky.earthDir.z);
 me.yaw = cam.yaw;
-window.__p91 = { version: VERSION, me, sky, net, camera, cam };
+window.__p91 = { version: VERSION, me, sky, net, camera, cam, trash, scope, skyTrash, mine, bank, get progress() { return progress; } };
+window.__fish = () => fish && { x: fish.x, in: fish.x >= fish.zone[0] + 0.02 && fish.x <= fish.zone[1] - 0.02, hits: fish.hits };
 frame();

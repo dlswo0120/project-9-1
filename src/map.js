@@ -36,12 +36,22 @@ function drawWorld(g, view, st, opts) {
       g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `bold ${opts.font}px system-ui, sans-serif`;
       g.fillText(v.name, sx, sy - 2);
       g.font = `${opts.font * 0.78}px system-ui, sans-serif`; g.fillStyle = v.open ? '#ffe3a6' : '#c8cbd6';
-      g.fillText(v.open ? v.sub : '🔒 준비 중', sx, sy + opts.font);
+      g.fillText(v.open ? v.sub : v.key === 'west' ? (st.westOpen ? '⛏️ 광산 열림' : '🔒 청소기+곡괭이') : '🔒 준비 중', sx, sy + opts.font);
     }
   }
   // 착륙선
   { const [sx, sy] = P(LANDER.x, LANDER.z); g.fillStyle = '#d9b45a'; g.beginPath(); g.moveTo(sx, sy - 5); g.lineTo(sx + 4, sy + 4); g.lineTo(sx - 4, sy + 4); g.closePath(); g.fill();
     if (opts.labels) { g.font = `${opts.font * 0.72}px system-ui, sans-serif`; g.fillStyle = '#e8dcc0'; g.textAlign = 'left'; g.fillText('착륙선', sx + 6, sy + 3); } }
+  // 쓰레기 더미 (노란 점)
+  for (const d of st.piles || []) { const [sx, sy] = P(d.x, d.z); if (sx < 0 || sy < 0 || sx > w || sy > h) continue; g.beginPath(); g.arc(sx, sy, opts.labels ? 2.2 : 1.8, 0, Math.PI * 2); g.fillStyle = 'rgba(255,226,140,.85)'; g.fill(); }
+  // 하늘 쓰레기 (하늘색 점)
+  for (const d of st.sky || []) { const [sx, sy] = P(d.x, d.z); if (sx < 0 || sy < 0 || sx > w || sy > h) continue; g.beginPath(); g.arc(sx, sy, opts.labels ? 3 : 2.4, 0, Math.PI * 2); g.fillStyle = 'rgba(150,215,255,.95)'; g.fill(); }
+  // 방앗간·상점
+  for (const p of st.places || []) {
+    const [sx, sy] = P(p.x, p.z); g.beginPath(); g.arc(sx, sy, opts.labels ? 9 : 7, 0, Math.PI * 2); g.fillStyle = 'rgba(20,24,36,.85)'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#ffd27a'; g.stroke();
+    g.font = `${opts.labels ? 11 : 9}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.icon, sx, sy + 0.5); g.textBaseline = 'alphabetic';
+    if (opts.labels) { g.font = `${opts.font * 0.78}px system-ui, sans-serif`; g.fillStyle = '#ffe3a6'; g.fillText(p.name, sx, sy + 20); }
+  }
   // 다른 사람
   for (const o of st.others) {
     const [sx, sy] = P(o.x, o.z); g.beginPath(); g.arc(sx, sy, opts.dot, 0, Math.PI * 2); g.fillStyle = '#7fd4ff'; g.fill();

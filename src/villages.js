@@ -9,7 +9,7 @@ function signTexture(title, sub, color, locked) {
   g.fillStyle = '#f3ead8'; g.textAlign = 'center';
   g.font = 'bold 64px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillText(title, 256, 100);
   g.font = '34px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillStyle = '#cfc5b0'; g.fillText(sub, 256, 152);
-  if (locked) { g.fillStyle = color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText('🔒 준비 중', 256, 212); }
+  if (locked) { g.fillStyle = color; g.font = 'bold 34px system-ui, sans-serif'; g.fillText(locked === true ? '🔒 준비 중' : locked, 256, 212); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -24,7 +24,7 @@ export function buildVillageMarkers(scene) {
     const sx = v.open ? v.x + 9 : v.x + Math.sin(toSpawn) * (v.r - 2), sz = v.open ? v.z - 5 : v.z + Math.cos(toSpawn) * (v.r - 2);
     const sign = new THREE.Group(); sign.position.set(sx, groundY(sx, sz), sz); sign.rotation.y = v.open ? Math.atan2(0 - sx, 4 - sz) : toSpawn;
     for (const dx of [-1.3, 1.3]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.4, 8), wood); p.position.set(dx, 1.2, 0); sign.add(p); }
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshStandardMaterial({ map: signTexture(v.name, v.sub, v.color, !v.open), roughness: 0.8, side: THREE.DoubleSide }));
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshStandardMaterial({ map: signTexture(v.name, v.sub, v.color, v.key === 'west' ? '입장: 청소기 + 곡괭이' : !v.open), roughness: 0.8, side: THREE.DoubleSide }));
     board.position.y = 1.9; sign.add(board);
     sign.traverse(o => { if (o.isMesh) o.castShadow = true; });
     g.add(sign);

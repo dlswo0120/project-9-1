@@ -85,6 +85,57 @@
   .tool { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:12px; margin-top:6px; font-size:13px; }
   .tool .ti { font-size:22px; width:28px; text-align:center; } .tool > span:nth-child(2) { flex:1; } .tool .pr { font-size:12px; color:var(--accent); white-space:nowrap; }
   .tool.off { opacity:.55; } .locked { padding:18px; text-align:center; border:1px dashed var(--line); border-radius:12px; color:var(--sub); }
+  .tool.sel { border-color:var(--accent); } .tool .how { margin-top:6px; font-size:12px; line-height:1.55; color:var(--ink); } .tool .how b { color:var(--accent); }
+  .tool button.pr, .tline button { border:1px solid var(--accent); background:transparent; color:var(--accent); border-radius:99px; padding:5px 11px; font-size:12px; cursor:pointer; } .tool .pr.on { color:#9fe0a0; }
+  .tool button.pr:disabled, .tline button:disabled { opacity:.4; cursor:default; }
+  .ilist { margin-top:10px; font-size:12.5px; } .ilist div { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dashed rgba(255,255,255,.08); }
+  #invBody { max-height:62vh; overflow-y:auto; }
+  /* 할 일 · 줍기 안내 */
+  #quest { position:fixed; top:calc(214px + env(safe-area-inset-top)); left:12px; width:236px; background:rgba(10,14,26,.6); border:1px solid rgba(255,210,122,.45); border-radius:12px; padding:8px 11px; font-size:12px; line-height:1.5; z-index:5; pointer-events:none; }
+  #fishUi { position:fixed; left:50%; bottom:calc(120px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(440px, 92vw); background:rgba(10,14,26,.85); border:1px solid #9fd3ff; border-radius:14px; padding:12px 14px; z-index:9; font-size:13px; }
+  #fishUi .ft b { color:#7dffa0; } #fishUi .pc, #fishUi .mo { border:1px solid rgba(255,255,255,.35); border-radius:5px; padding:0 6px; }
+  body.pc #fishUi .mo, body:not(.pc) #fishUi .pc { display:none; }
+  @media (pointer: coarse) { .pcOnly { display:none !important; } #fishUi { bottom:calc(300px + env(safe-area-inset-bottom)); } }
+  #fishBar { position:relative; height:34px; margin:10px 0 8px; background:rgba(255,255,255,.08); border-radius:10px; overflow:hidden; cursor:pointer; touch-action:none; }
+  #fishZone { position:absolute; top:0; bottom:0; background:rgba(90,230,130,.55); border-left:2px solid #7dffa0; border-right:2px solid #7dffa0; }
+  #fishMark { position:absolute; top:-2px; bottom:-2px; width:4px; margin-left:-2px; background:#ffd27a; box-shadow:0 0 8px #ffd27a; }
+  #fishUi .fb { display:flex; justify-content:space-between; align-items:center; } #fishUi .fb button { background:transparent; color:var(--sub); border:1px solid var(--line); border-radius:99px; padding:4px 10px; font-size:12px; }
+  #story { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:24px; background:radial-gradient(ellipse at 50% 35%, rgba(20,26,60,.72), rgba(0,0,6,.94)); }
+  body.storyOn #intro { visibility:hidden; }
+  #story .stcard { width:min(560px, 94vw); text-align:center; }
+  #story h2 { font-size:clamp(22px, 5vw, 30px); margin:6px 0 16px; letter-spacing:-0.3px; }
+  #story p { font-size:clamp(15px, 3.8vw, 17px); line-height:1.85; color:#e6e9f5; min-height:9.5em; white-space:pre-line; animation:stIn .9s ease both; }
+  #story h2 { animation:stIn .7s ease both; } @keyframes stIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  #story p b { color:var(--accent); font-weight:600; }
+  #stDots { margin:10px 0 18px; } #stDots i { display:inline-block; width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.25); margin:0 4px; } #stDots i.on { background:var(--accent); }
+  #story .row { display:flex; gap:10px; justify-content:center; } #story .row button { min-width:120px; padding:12px 18px; border-radius:12px; font-size:15px; cursor:pointer; border:1px solid var(--line); background:transparent; color:var(--sub); } #story .row .main { background:var(--accent); color:#1a1405; border:0; font-weight:700; }
+  #quest > b { color:var(--accent); display:block; font-size:11px; margin-bottom:2px; } #quest span b { color:var(--accent); }
+  body.scopeOn #tags, body.scopeOn #status, body.scopeOn #quest, body.scopeOn #sideBtns, body.scopeOn #mapBox, body.scopeOn #keys, body.scopeOn #mobile, body.scopeOn #chatLog, body.scopeOn #actHint, body.scopeOn #viewBtn, body.scopeOn #chatTicker { display:none !important; } body.scopeOn #toast { top:auto !important; bottom:calc(200px + env(safe-area-inset-bottom)); z-index:25; }
+  #actHint { position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(10,14,26,.78); border:1px solid var(--accent); color:var(--ink); border-radius:999px; padding:7px 14px; font-size:13px; z-index:6; pointer-events:none; white-space:nowrap; }
+  #actHint kbd { border:1px solid rgba(255,255,255,.35); border-bottom-width:2px; border-radius:5px; padding:0 6px; margin-right:6px; font:12px system-ui, sans-serif; }
+  /* 방앗간·상점 */
+  .tradecard { width:min(460px, 94vw); text-align:left; } #tradeBody { max-height:64vh; overflow-y:auto; font-size:13.5px; line-height:1.6; }
+  .tline { display:flex; align-items:center; gap:10px; padding:9px 10px; border:1px solid var(--line); border-radius:12px; margin-top:6px; }
+  .tline .ti { font-size:22px; width:28px; text-align:center; } .tline > span:nth-child(2) { flex:1; } .tline.off { opacity:.55; }
+  .tsec { margin:14px 0 2px; font-weight:700; font-size:14px; } .tsec:first-child { margin-top:0; }
+  .bigbtn { width:100%; margin-top:12px; padding:13px; border-radius:12px; border:0; background:var(--accent); color:#1a1405; font-weight:700; font-size:15px; cursor:pointer; } .bigbtn:disabled { opacity:.4; }
+  .say { background:rgba(255,255,255,.06); border-radius:12px; padding:9px 11px; margin-bottom:10px; } .say b { color:var(--accent); }
+  /* 망원경 */
+  #scopeUi { position:fixed; inset:0; z-index:20; pointer-events:none; }
+  #scopeUi .vig { position:absolute; inset:0; background:radial-gradient(circle at 50% 50%, transparent 0, transparent min(40vw, 40vh), rgba(0,0,0,.92) calc(min(40vw, 40vh) + 4px)); }
+  #scopeUi .ring { position:absolute; left:50%; top:50%; width:calc(min(80vw, 80vh)); height:calc(min(80vw, 80vh)); transform:translate(-50%,-50%); border-radius:50%; border:2px solid rgba(255,255,255,.18); }
+  #scopeInfo { position:absolute; top:calc(12px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(560px, 94vw); text-align:center; font-size:13px; line-height:1.55; pointer-events:auto; }
+  #scopeInfo .t { font-size:17px; font-weight:700; } #scopeInfo .t span { color:var(--accent); }
+  #scopeTabs { margin-top:6px; display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+  #scopeTabs button, #scopeCtl button, #scopeMission button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:99px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  #scopeTabs button.on { border-color:var(--accent); color:var(--accent); } #scopeTabs button:disabled { opacity:.4; }
+  #scopeMission { position:absolute; left:50%; bottom:calc(74px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(520px, 94vw); background:rgba(10,14,26,.8); border:1px solid rgba(255,210,122,.5); border-radius:14px; padding:10px 14px; font-size:13px; line-height:1.55; text-align:center; pointer-events:auto; }
+  #scopeMission b { color:var(--accent); } #scopeMission .opts { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-top:8px; }
+  #scopeCtl { position:absolute; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; gap:8px; pointer-events:auto; }
+  #scopeCtl button { min-width:46px; font-size:15px; } #scopeCtl #scopeClose { border-color:var(--accent); color:var(--accent); }
+  #bUse { position:absolute; right:calc(160px + env(safe-area-inset-right)); bottom:calc(96px + env(safe-area-inset-bottom)); width:76px; height:76px; border-radius:50%; background:rgba(255,210,122,.22); border:1.5px solid var(--accent); color:var(--ink); font-size:13px; font-weight:700; pointer-events:auto; touch-action:none; }
+  #bTool { position:absolute; right:calc(170px + env(safe-area-inset-right)); bottom:calc(26px + env(safe-area-inset-bottom)); width:56px; height:56px; border-radius:50%; background:var(--panel); border:1px solid var(--line); color:var(--ink); font-size:18px; pointer-events:auto; }
+  @media (pointer: coarse) { #quest { top:auto; bottom:auto; top:calc(176px + env(safe-area-inset-top)); width:200px; font-size:11.5px; } #actHint { bottom:calc(262px + env(safe-area-inset-bottom)); } }
   @media (pointer: coarse) { #mapBox { width:108px; } #mapBox canvas { width:108px; height:108px; } #sideBtns { top:136px !important; } #menu, #qMenu { top:136px; } #mapLegend { grid-template-columns:1fr; } #bigmap { height:52vh; } }
   #sideBtns { position:fixed; right:12px; top:170px; display:flex; flex-direction:column; gap:6px; z-index:6; }
   #mobile { position:fixed; inset:0; pointer-events:none; z-index:4; }
@@ -146,7 +197,7 @@
     <div class="swatches" id="swatches"></div>
     <button class="btn" id="start">달에 내리기</button>
     <div id="introMsg"></div>
-    <div style="margin-top:14px;font-size:10.5px;color:#6f7896;line-height:1.5">지구 사진: Solar System Scope (CC BY 4.0, NASA 자료 기반)</div>
+    <div style="margin-top:14px;font-size:10.5px;color:#6f7896;line-height:1.5">지구·행성 사진: Solar System Scope (CC BY 4.0, NASA 자료 기반)</div>
   </div>
 </div>
 <div id="status" class="hidden">
@@ -154,24 +205,41 @@
   <div class="st-row"><span class="lbl">상태</span><span id="stState">-</span></div>
   <div class="st-row"><span class="lbl">위치</span><span id="stPlace">-</span></div>
   <div class="st-row"><span class="lbl">체력</span><div class="bar"><i id="stHp"></i></div><span id="stHpN" class="num">100</span></div>
+  <div class="st-row"><span class="lbl">별사탕</span><span id="stMoney">0</span></div>
   <div class="st-row"><span class="lbl">주머니</span><span id="stPouch">-</span></div>
-  <div class="st-row"><span class="lbl">플레이</span><span id="stTime">-</span></div>
+  <div class="st-row"><span class="lbl">손</span><span id="stTool">-</span></div>
+  <div class="st-row pcOnly"><span class="lbl">청소도</span><span id="stClean">0%</span></div>
+  <div class="st-row pcOnly"><span class="lbl">플레이</span><span id="stTime">-</span></div>
 </div>
 <div id="keys" class="hidden"><button id="keysFold">접기 ▼</button><div class="kl">
   <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기</div>
   <div><kbd>Shift</kbd> 달리기 <kbd>Space</kbd> 점프</div>
   <div><kbd>C</kbd> 앉기 <kbd>Z</kbd> 눕기 <kbd>V</kbd> 바라보기</div>
   <div><kbd>1</kbd>~<kbd>5</kbd> 수신호 <kbd>Enter</kbd> 채팅</div>
-  <div><kbd>M</kbd> 지도 <kbd>I</kbd> 가방</div>
+  <div><kbd>E</kbd> 줍기·이용 <kbd>Q</kbd> 도구 바꾸기</div>
+  <div><kbd>T</kbd> 망원경 <kbd>M</kbd> 지도 <kbd>I</kbd> 가방</div>
   <div>드래그 시점 · 휠 거리 · <kbd>H</kbd> 안내 · <kbd>Esc</kbd> 떠나기</div>
 </div></div>
 <div id="ver"></div>
 <div id="mapBox" class="hidden"><canvas id="mini"></canvas><span>지도 (M)</span></div>
-<div id="sideBtns" class="hidden"><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅<span id="chatBadge" class="hidden">0</span></button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
-<div id="menu" class="hidden"><button id="helpBtn">? 안내</button><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
+<div id="sideBtns" class="hidden"><button class="mbtn" id="scopeBtn">🔭 망원경</button><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅<span id="chatBadge" class="hidden">0</span></button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
+<div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="helpBtn">? 안내</button><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
 <div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · M 키로 열고 닫기</span><button id="mapClose">✕</button></div><canvas id="bigmap"></canvas><div id="mapLegend"></div></div></div>
 <div id="inv" class="modal hidden"><div class="card invcard"><div class="mhead"><b>내 소지품</b><span id="invMoney"></span><button id="invClose">✕</button></div><div class="itabs"><button class="itab" data-t="pouch">내 주머니</button><button class="itab" data-t="bag">내 가방</button><button class="itab" data-t="tools">도구</button></div><div id="invBody"></div></div></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
+<div id="fishUi" class="hidden"><div class="ft">🎣 위성 쓰레기를 낚는 중 · 표시가 <b>초록 칸</b>에 오면 <span class="pc">E</span><span class="mo">줄을 탭</span>!</div>
+  <div id="fishBar"><div id="fishZone"></div><div id="fishMark"></div></div>
+  <div class="fb"><span id="fishCnt"></span><button id="fishCancel">그만두기</button></div></div>
+<div id="story" class="hidden"><div class="stcard"><div id="stNo" class="dim"></div><h2 id="stT"></h2><p id="stB"></p><div id="stDots"></div>
+  <div class="row"><button id="stSkip">건너뛰기</button><button class="main" id="stNext">다음</button></div></div></div>
+<div id="quest" class="hidden"><b>할 일</b><span id="questT"></span></div>
+<div id="actHint" class="hidden"></div>
+<div id="trade" class="modal hidden"><div class="card tradecard"><div class="mhead"><b id="tradeT">-</b><span id="tradeMoney"></span><button id="tradeClose">✕</button></div><div id="tradeBody"></div></div></div>
+<div id="scopeUi" class="hidden"><div class="vig"></div><div class="ring"></div>
+  <div id="scopeInfo"><div class="t" id="scopeT"></div><div id="scopeD" class="dim"></div><div id="scopeTabs"></div></div>
+  <div id="scopeMission"></div>
+  <div id="scopeCtl"><button id="scopeOut">−</button><button id="scopeIn">+</button><button id="scopeClose">닫기 ✕</button></div>
+</div>
 <div id="guide" class="modal hidden"><div class="card"><button id="guideSkip">건너뛰기</button><h2 id="guideT"></h2><div class="body" id="guideB"></div><div id="guideDots"></div><div class="row"><button id="guidePrev">이전</button><button class="main" id="guideNext">다음</button></div></div></div>
 <div id="leaveAsk" class="modal hidden"><div class="card"><h2>달을 떠나시겠어요?</h2><div class="body" style="min-height:0">지금까지의 기록은 저장됩니다.<br>언제든 다시 내릴 수 있습니다.</div><div class="row"><button class="main" id="stayBtn">더 머무르기</button><button id="goBtn">떠나기</button></div></div></div>
 <div id="leftBox" class="modal space hidden"><div class="card" style="text-align:center"><h2 id="leftT">달을 떠났습니다</h2><div class="body" id="leftB" style="min-height:0"></div><div class="row"><button class="main" id="backBtn">다시 내리기</button></div></div></div>
@@ -186,8 +254,9 @@
 
 <div id="mobile" class="hidden">
   <div id="stick"><div id="knob"></div></div>
+  <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.1.5"></script>
+<script type="module" src="./app.js?v=0.3.0"></script>
 </body>
 </html>
