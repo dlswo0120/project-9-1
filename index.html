@@ -110,7 +110,7 @@
   #stDots { margin:10px 0 18px; } #stDots i { display:inline-block; width:7px; height:7px; border-radius:50%; background:rgba(255,255,255,.25); margin:0 4px; } #stDots i.on { background:var(--accent); }
   #story .row { display:flex; gap:10px; justify-content:center; } #story .row button { min-width:120px; padding:12px 18px; border-radius:12px; font-size:15px; cursor:pointer; border:1px solid var(--line); background:transparent; color:var(--sub); } #story .row .main { background:var(--accent); color:#1a1405; border:0; font-weight:700; }
   #quest > b { color:var(--accent); display:block; font-size:11px; margin-bottom:2px; } #quest span b { color:var(--accent); }
-  body.scopeOn #tags, body.scopeOn #status, body.scopeOn #quest, body.scopeOn #sideBtns, body.scopeOn #mapBox, body.scopeOn #keys, body.scopeOn #mobile, body.scopeOn #chatLog, body.scopeOn #actHint, body.scopeOn #viewBtn, body.scopeOn #chatTicker { display:none !important; } body.scopeOn #toast { top:auto !important; bottom:calc(200px + env(safe-area-inset-bottom)); z-index:25; }
+  body.scopeOn #tags, body.scopeOn #status, body.scopeOn #quest, body.scopeOn #sideBtns, body.scopeOn #mapBox, body.scopeOn #keys, body.scopeOn #mobile, body.scopeOn #chatLog, body.scopeOn #actHint, body.scopeOn #viewBtn, body.scopeOn #chatTicker { display:none !important; } body.scopeOn #toast { top:calc(205px + env(safe-area-inset-top)) !important; bottom:auto !important; z-index:25; }
   #actHint { position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(10,14,26,.78); border:1px solid var(--accent); color:var(--ink); border-radius:999px; padding:7px 14px; font-size:13px; z-index:6; pointer-events:none; white-space:nowrap; }
   #actHint kbd { border:1px solid rgba(255,255,255,.35); border-bottom-width:2px; border-radius:5px; padding:0 6px; margin-right:6px; font:12px system-ui, sans-serif; }
   /* 방앗간·상점 */
@@ -123,6 +123,8 @@
   /* 망원경 */
   #scopeUi { position:fixed; inset:0; z-index:20; pointer-events:none; }
   #scopeUi .vig { position:absolute; inset:0; background:radial-gradient(circle at 50% 50%, transparent 0, transparent min(40vw, 40vh), rgba(0,0,0,.92) calc(min(40vw, 40vh) + 4px)); }
+  @media (pointer: coarse) { #scopeInfo { font-size:11.5px; line-height:1.45; } #scopeInfo .t { font-size:15px; } #scopeMission { font-size:12px; padding:8px 11px; } #scopeTabs button { padding:5px 10px; font-size:12px; } }
+  #scopeGlare { position:absolute; inset:0; background:radial-gradient(circle at 50% 50%, #fffdf2 0, #fff3c4 min(30vw, 30vh), rgba(255,220,140,.9) min(40vw, 40vh), rgba(0,0,0,.9) calc(min(40vw, 40vh) + 6px)); }
   #scopeUi .ring { position:absolute; left:50%; top:50%; width:calc(min(80vw, 80vh)); height:calc(min(80vw, 80vh)); transform:translate(-50%,-50%); border-radius:50%; border:2px solid rgba(255,255,255,.18); }
   #scopeInfo { position:absolute; top:calc(12px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(560px, 94vw); text-align:center; font-size:13px; line-height:1.55; pointer-events:auto; }
   #scopeInfo .t { font-size:17px; font-weight:700; } #scopeInfo .t span { color:var(--accent); }
@@ -235,7 +237,7 @@
 <div id="quest" class="hidden"><b>할 일</b><span id="questT"></span></div>
 <div id="actHint" class="hidden"></div>
 <div id="trade" class="modal hidden"><div class="card tradecard"><div class="mhead"><b id="tradeT">-</b><span id="tradeMoney"></span><button id="tradeClose">✕</button></div><div id="tradeBody"></div></div></div>
-<div id="scopeUi" class="hidden"><div class="vig"></div><div class="ring"></div>
+<div id="scopeUi" class="hidden"><div class="vig"></div><div id="scopeGlare" class="hidden"></div><div class="ring"></div>
   <div id="scopeInfo"><div class="t" id="scopeT"></div><div id="scopeD" class="dim"></div><div id="scopeTabs"></div></div>
   <div id="scopeMission"></div>
   <div id="scopeCtl"><button id="scopeLong" class="hidden">🌙 장노출</button><button id="scopeOut">−</button><button id="scopeIn">+</button><button id="scopeClose">닫기 ✕</button></div>
@@ -257,6 +259,6 @@
   <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.3.1"></script>
+<script type="module" src="./app.js?v=0.4.0"></script>
 </body>
 </html>

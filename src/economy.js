@@ -11,12 +11,13 @@ export const ITEMS = {
   sand:     { name: '달 모래 한 줌',   icon: '🫙', kg: 0.15, v: 1,   src: 'ground', small: true,  color: 0xb9b2a2, w: 16 },
   panel:    { name: '태양전지판 조각', icon: '🔆', kg: 0.6,  v: 9,   src: 'ground', small: false, color: 0x2b4fa8, w: 6 },
   antenna:  { name: '안테나',          icon: '📡', kg: 0.8,  v: 12,  src: 'ground', small: false, color: 0xd8d8d8, w: 4 },
-  rbolt:    { name: '로켓 볼트 묶음',  icon: '🧷', kg: 0.5,  v: 6,   src: 'sky', w: 45 },
-  wing:     { name: '위성 태양전지 날개', icon: '🛰️', kg: 1.2, v: 14, src: 'sky', w: 35 },
-  cubesat:  { name: '고장 난 큐브샛',  icon: '📦', kg: 1.5,  v: 22,  src: 'sky', w: 20 },
-  regolith: { name: '레골리스 덩어리', icon: '🪨', kg: 0.6,  v: 4,   src: 'mine', w: 60 },
-  ilmenite: { name: '일메나이트(티타늄 광석)', icon: '⚫', kg: 1.0, v: 12, src: 'mine', w: 32 },
-  he3:      { name: '헬륨-3 결정',     icon: '💠', kg: 0.3,  v: 30,  src: 'mine', w: 8 },
+  // 11월 30일 2단계 조정: 공짜 쓰레받기보다 낚싯대·광산이 더 벌도록 약 2.2배 (sim/fit.py)
+  rbolt:    { name: '로켓 볼트 묶음',  icon: '🧷', kg: 0.5,  v: 14,  src: 'sky', w: 45 },
+  wing:     { name: '위성 태양전지 날개', icon: '🛰️', kg: 1.2, v: 32, src: 'sky', w: 35 },
+  cubesat:  { name: '고장 난 큐브샛',  icon: '📦', kg: 1.5,  v: 50,  src: 'sky', w: 20 },
+  regolith: { name: '레골리스 덩어리', icon: '🪨', kg: 0.6,  v: 8,   src: 'mine', w: 60 },
+  ilmenite: { name: '일메나이트(티타늄 광석)', icon: '⚫', kg: 1.0, v: 24, src: 'mine', w: 32 },
+  he3:      { name: '헬륨-3 결정',     icon: '💠', kg: 0.3,  v: 60,  src: 'mine', w: 8 },
 };
 
 export const TOOLS = [
@@ -47,7 +48,12 @@ export const SCOPES = [
   { lv: 1, key: 'earth', name: '지구', scope: '1.3광초 망원경', price: 0, reward: 150, mission: '한반도 찾기' },
   { lv: 2, key: 'venus', name: '금성', scope: '2.1광분 망원경', price: 900, reward: 250, mission: '금성의 모양 맞히기' },
   { lv: 3, key: 'mars', name: '화성', scope: '3.0광분 망원경', price: 1100, reward: 350, mission: '하얀 극관 찾기' },
-  { lv: 4, key: 'mercury', name: '수성', scope: '4.3광분 망원경', price: 1300, later: '다음 단계' },
+  { lv: 4, key: 'mercury', name: '수성', scope: '4.3광분 망원경', price: 1300, reward: 330, mission: '태양 가까이 숨은 수성 찾기' },
+  { lv: 5, key: 'sun', name: '태양', scope: '8.2광분 망원경', price: 1800, reward: 450, mission: '태양 필터를 끼고 흑점 세기' },
+  { lv: 6, key: 'jupiter', name: '목성', scope: '33광분 망원경', price: 3500, reward: 880, mission: '갈릴레이 위성 4개 찾기' },
+  { lv: 7, key: 'saturn', name: '토성', scope: '67광분 망원경', price: 5100, reward: 1280, mission: '고리 기울기 관찰' },
+  { lv: 8, key: 'uranus', name: '천왕성', scope: '2.4광시 망원경', price: 7500, reward: 1880, mission: '옆으로 누운 행성 확인' },
+  { lv: 9, key: 'neptune', name: '해왕성', scope: '4광시 망원경', price: 9600, reward: 2400, mission: '푸른 점 찾기' },
 ];
 export const DAILY_BONUS = 100;
 export const CLEAN_GOAL_KG = 2000;   // 이만큼 팔면 청소도 100%

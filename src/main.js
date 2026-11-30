@@ -12,7 +12,7 @@ import { QUALITY, savedQuality, storeQuality, makeEnvironment, Post } from './gf
 import { ChatLog } from './chatlog.js';
 import { TrashField } from './trash.js';
 import { buildPlaces, nearPlace, PLACES } from './buildings.js';
-import { Scope, distanceFromMoon, fmtKm, fmtLight } from './scope.js';
+import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js';
 import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG } from './economy.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
@@ -346,7 +346,7 @@ const GUIDE = [
   { t: '움직이기', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
   { t: '줍고 팔기', b: `달에 <b>반짝이는 더미</b>가 쓰레기입니다. 지도에는 노란 점으로 보입니다.<br>다가가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르면 손에 든 도구로 줍습니다.<br>· 🧹 <b>쓰레받기</b>(기본): 주변 작은 조각을 한 번에 쓸어 담기<br>· ✋ <b>맨손</b>: 하나씩 줍기 · 🌀 <b>청소기</b>(상점): 누르고 있으면 빨아들이기<br>도구는 ${isTouch ? '<b>도구</b> 버튼' : '<b>Q</b>'}로 바꿉니다.<br><br>주머니(3kg)가 차면 <b>🐰 달토끼 방앗간</b>에 가서 별사탕으로 바꾸세요. 매입가는 하루에 한 번 바뀝니다. 많이 팔수록 <b>달 청소도</b>가 올라갑니다.` },
   { t: '낚시와 광산', b: `🎣 <b>낚싯대</b>(상점 1,500): 하늘에 떠다니는 위성 쓰레기 아래에서 ${isTouch ? '<b>낚기</b>' : '<b>E</b>'}로 줄을 던집니다. 움직이는 표시가 <b>초록 칸</b>에 오면 다시 누르세요. 두 번 맞추면 낚고, 세 번 놓치면 날아갑니다.<br><br>⛏️ <b>곡괭이</b>(상점 2,500): <b>서쪽 마을 우주 광산</b>의 빛나는 광맥을 여러 번 내려쳐 광물을 캡니다. 결정 색깔로 광물을 알 수 있어요(하늘색이 가장 귀한 헬륨-3).<br>서쪽 마을은 <b>청소기와 곡괭이</b>가 있어야 들어갈 수 있습니다.<br><br>🎒 무거운 것을 많이 담으려면 <b>가방</b>이 필요합니다. 큰 가방은 망원경 단계가 오를 때 열립니다.` },
-  { t: '망원경으로 보기', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>금성 망원경 900 · 화성 망원경 1,100 별사탕<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
+  { t: '망원경으로 보기', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
   { t: '쉬면서 바라보기', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
   { t: '함께하기', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 같은 구역 모두의 기록창에 남고, 가까운 사람에게는 말풍선으로도 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
 ];
@@ -515,7 +515,7 @@ function updateWork(dt) {
   const inv = progress.inventory, holding = (keys.has('e') || useHeld) && !modalOpen() && !chatOpen;
   if (inv.equip === 'vacuum') {
     if (holding && me.batt > 0 && !me.vacRest) {
-      me.batt = Math.max(0, me.batt - 2.5 * dt);
+      me.batt = Math.max(0, me.batt - 1.6 * dt);                 // 2단계: 배터리 조금 더 오래
       for (const it of trash.within(me.pos, 5)) if (!collect(it)) break;
       if (me.batt <= 0) { me.vacRest = true; toast('청소기 배터리가 다 됐어요. 쓰지 않으면 다시 찹니다', 3); }
     } else { me.batt = Math.min(100, me.batt + 4 * dt); if (me.vacRest && me.batt >= 30) me.vacRest = false; }
@@ -674,23 +674,48 @@ function openScope(key) {
   if (!key) key = (owned.find(x => !obs()[x.key]) || owned[owned.length - 1]).key;
   if (me.mode === 'lie' && me.view) toggleView();
   scopeKey = key; scopeMsg = ''; earthWatch = 0; keys.clear();
-  scope.open(key, scene); scopeHz = scope.horizon(key); $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
+  scope.open(key, scene, { found: !!obs()[key] }); scopeHz = scope.horizon(key); jupFound = new Set(); uranusSide = false; sunChoices = [];
+  $('scopeGlare').classList.toggle('hidden', key !== 'sun' || !!obs().sun);
+  if (key === 'sun' && obs().sun) { scope.filter = true; setTimeout(() => scope.makeSpots(), 50); } $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
   meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderScopeUi();
   if (!progress.milestones.first_scope) progress.milestones.first_scope = new Date().toISOString();
 }
-function closeScope() { document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
+function closeScope() { $('scopeGlare').classList.add('hidden'); document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
 $('scopeBtn').onclick = () => scope.active ? closeScope() : openScope();
 $('scopeClose').onclick = closeScope;
 $('scopeLong').onclick = () => { scope.setLong(!scope.long); renderScopeUi(); toast(scope.long ? '🌙 장노출: 빛을 오래 모아 밤쪽도 희미하게 보여요' : '장노출을 껐어요', 2.5); };
 $('scopeIn').onclick = () => scope.zoom(0.75); $('scopeOut').onclick = () => scope.zoom(1.33);
 $('scopeTabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) openScope(b.dataset.k); });
-$('scopeMission').addEventListener('click', e => { const b = e.target.closest('[data-ans]'); if (b) venusAnswer(b.dataset.ans); });
+$('scopeMission').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (a?.dataset.act === 'filter') { scope.filter = true; scope.makeSpots(); const n = scope.spotN; sunChoices = [n - 1, n, n + 1].filter(x => x > 0).sort(() => Math.random() - 0.5); $('scopeGlare').classList.add('hidden'); renderMission(); return; }
+  if (a?.dataset.act === 'side') { scope.sideView = !scope.sideView; if (scope.sideView) uranusSide = true; renderMission(); return; }
+  const b = e.target.closest('[data-ans]'); if (!b) return;
+  const v = b.dataset.ans; if (v.includes(':')) planetAnswer(...v.split(':')); else venusAnswer(v);
+});
+let sunChoices = [], jupFound = new Set(), uranusSide = false;
+const SATURN_TILT = [['edge', '거의 옆에서 본 얇은 선'], ['some', '살짝 열린 고리'], ['wide', '활짝 열린 고리']];
+function planetAnswer(key, v) {
+  if (obs()[key]) return;
+  if (key === 'sun') { if (+v === scope.spotN) completeObs('sun', `맞아요! 흑점은 주변보다 온도가 낮아 어둡게 보여요. 태양은 약 8분 20초 전의 모습입니다.`); else { scopeMsg = '다시 세어 보세요. 확대하면 더 잘 보여요.'; renderMission(); } return; }
+  if (key === 'saturn') { const b = Math.abs(scope.ringTilt()), ok = b < 5 ? 'edge' : b < 15 ? 'some' : 'wide';
+    if (v === ok) completeObs('saturn', `맞아요! 오늘 고리는 ${b.toFixed(1)}° 기울어 보여요. 약 15년마다 고리가 옆으로 서서 거의 사라져 보입니다.`); else { scopeMsg = '다시 보세요. 고리가 얼마나 넓게 열려 있는지 보면 돼요.'; renderMission(); } return; }
+  if (key === 'uranus') { if (v === 'roll') completeObs('uranus', '맞아요! 천왕성은 옆으로 누운 채 태양 둘레를 돌아서, 극지방이 42년 동안 낮, 42년 동안 밤이 됩니다.'); else { scopeMsg = '옆에서 보기로 다시 보세요. 자전축(고리와 수직인 방향)이 어디를 향하나요?'; renderMission(); } }
+}
 const VENUS_SHAPES = [['thin', '가느다란 초승달'], ['half', '반달'], ['full', '둥근 달에 가까움']];
 function venusTruth() { const f = scope.venusPhase(); return f < 0.35 ? 'thin' : f < 0.65 ? 'half' : 'full'; }
 function renderScopeUi() {
   const S = SCOPES.find(x => x.key === scopeKey), d = distanceFromMoon(scopeKey), lv = progress.scope_level | 0 || 1;
   $('scopeT').innerHTML = `🔭 ${S.scope} · <span>${S.name}</span>`;
-  const naked = scopeKey === 'earth' ? '맨눈으로는 두꺼운 빛 테두리, 망원경으로는 얇은 대기' : '맨눈으로는 작은 빛점, 망원경으로는 실제 모양과 얇은 대기';
+  const naked = ({
+    earth: '맨눈으로는 두꺼운 빛 테두리, 망원경으로는 얇은 대기',
+    mercury: '맨눈으로는 해 뜨기 전·해 진 뒤 잠깐 보이는 빛점, 망원경으로는 달처럼 모양이 변하는 작은 공(대기는 거의 없음)',
+    sun: '맨눈으로도 망원경으로도 절대 직접 보면 안 되는 빛, 필터를 끼우면 흑점이 보이는 표면',
+    jupiter: '맨눈으로는 밝은 빛점, 망원경으로는 줄무늬와 위성 4개',
+    saturn: '맨눈으로는 노란 빛점, 망원경으로는 고리',
+    uranus: '맨눈으로는 아주 어두운 곳에서만 겨우 보이는 점, 망원경으로는 청록색 원반',
+    neptune: '맨눈으로는 볼 수 없음, 망원경으로만 보이는 푸른 원반',
+  })[scopeKey] || '맨눈으로는 작은 빛점, 망원경으로는 실제 모양과 얇은 대기';
   const hz = scopeHz, when = hz && !hz.up ? (hz.hours == null ? '한동안 뜨지 않아요' : hz.hours < 24 ? `약 ${hz.hours}시간 뒤 떠올라요` : `약 ${Math.floor(hz.hours / 24)}일 ${hz.hours % 24 ? `${hz.hours % 24}시간 ` : ''}뒤 떠올라요`) : '';
   const hzLine = !hz || scopeKey === 'earth' ? '' : hz.up ? `<br><span class="dim">지금 달 하늘 고도 ${Math.round(hz.alt)}°</span>` : `<br><span class="dim">🌑 실제 달에서는 지금 지평선 아래예요 · ${when}. 망원경 시야로 보정해 보여 드려요.</span>`;
   $('scopeD').innerHTML = `오늘 달에서 <b>${fmtKm(d.km)}</b> · 빛으로 <b>${fmtLight(d.sec)}</b> 전에 출발한 모습<br>${naked}${hzLine}`;
@@ -711,6 +736,21 @@ function renderMission() {
     h = `관측 미션: 금성도 달처럼 모양이 변합니다. 지금 금성은 <b>어떤 모양</b>인가요?<div class="opts">${VENUS_SHAPES.map(([k, n]) => `<button data-ans="${k}">${n}</button>`).join('')}</div>`;
   } else if (scopeKey === 'mars') {
     h = `관측 미션: 화성의 북극이나 남극에 있는 <b>하얀 극관(얼음)</b>을 찾아 눌러 보세요.`;
+  } else if (scopeKey === 'mercury') {
+    h = `관측 미션: 수성은 늘 <b>태양 가까이</b> 숨어 있어요. 드래그로 눈부신 태양 쪽을 둘러보며 작은 <b>수성</b>을 찾아 눌러 보세요.`;
+  } else if (scopeKey === 'sun') {
+    h = !scope.filter ? `⚠️ <b>실제 태양은 망원경이나 맨눈으로 절대 보지 마세요.</b> 눈이 크게 다칩니다.<br>게임 속 망원경에도 먼저 태양 필터를 끼워야 해요.<div class="opts"><button data-act="filter">🕶 태양 필터 끼기</button></div>`
+      : `관측 미션: 태양 표면의 검은 점, <b>흑점</b>은 몇 개인가요?<div class="opts">${sunChoices.map(n => `<button data-ans="sun:${n}">${n}개</button>`).join('')}</div><div class="dim" style="margin-top:4px">흑점 위치는 실제 관측 자료가 아니라 날짜로 만든 연습용입니다.</div>`;
+  } else if (scopeKey === 'jupiter') {
+    const need = Object.keys(MOON_NAMES).filter(k => scope.moons[k].visible), hid = Object.keys(MOON_NAMES).filter(k => !scope.moons[k].visible);
+    h = `관측 미션: 목성 옆의 작은 점, <b>갈릴레이 위성</b>을 찾아 눌러 보세요. 오늘의 실제 위치입니다.<br>${need.map(k => `${jupFound.has(k) ? '✔' : '○'} ${MOON_NAMES[k]}`).join(' · ')}${hid.length ? ` <span class="dim">(${hid.map(k => MOON_NAMES[k]).join('·')}은 지금 목성 뒤에 숨어 있어요)</span>` : ''}<br><span class="dim">위성은 목성에서 꽤 멀리 있어요. <b>${isTouch ? '− 버튼' : '휠이나 − 키'}</b>로 축소해서 찾아보세요.</span>`;
+  } else if (scopeKey === 'saturn') {
+    h = `관측 미션: 지금 토성의 <b>고리</b>는 우리 쪽으로 얼마나 기울어 보이나요?<div class="opts">${SATURN_TILT.map(([k, n]) => `<button data-ans="saturn:${k}">${n}</button>`).join('')}</div>`;
+  } else if (scopeKey === 'uranus') {
+    h = `관측 미션: 천왕성은 자전축이 98°나 기울어 있어요. 지금은 극이 우리 쪽을 향하는 시기라 고리가 둥글게 보여요.<div class="opts"><button data-act="side">${scope.sideView ? '↩ 실제 모습' : '↔ 옆에서 보기'}</button></div>${scope.sideView ? '<div class="dim">옆에서 본 모습은 이해를 돕는 그림이에요(실제 망원경으로는 이 방향에서 볼 수 없어요).</div>' : ''}`
+      + (uranusSide ? `<div style="margin-top:6px">천왕성은 어떻게 돌고 있나요?</div><div class="opts"><button data-ans="uranus:top">팽이처럼 서서 돈다</button><button data-ans="uranus:roll">옆으로 누워 굴러가듯 돈다</button></div>` : '');
+  } else if (scopeKey === 'neptune') {
+    h = `관측 미션: 빛으로 4시간 너머, 어딘가에 <b>작은 푸른 점</b>이 있어요. 드래그로 둘러보며 찾아 눌러 보세요.`;
   }
   if (scopeMsg) h += `<div class="dim" style="margin-top:6px">${scopeMsg}</div>`;
   $('scopeMission').innerHTML = h;
@@ -729,6 +769,21 @@ async function completeObs(key, note) {
 }
 function scopeTap(x, y) {
   if (obs()[scopeKey]) return;
+  if (scopeKey === 'mercury' || scopeKey === 'neptune') {
+    if (scope.hitPlanet(x, y)) { scope.focus(); completeObs(scopeKey, scopeKey === 'mercury' ? '찾았어요! 수성은 태양에서 28° 넘게 떨어지지 않아서, 지구에서는 해 뜨기 전이나 해 진 뒤 잠깐만 보여요.' : '찾았어요! 해왕성은 망원경으로만 보이는 행성이에요. 이제 아홉 개의 천체를 모두 봤습니다. 북쪽 천문대 석판의 마지막 빈칸이 반짝이기 시작했어요…'); }
+    else { scopeMsg = '거기는 아니에요. 조금 더 둘러보세요.'; renderMission(); }
+    return;
+  }
+  if (scopeKey === 'jupiter') {
+    const k = scope.moonAt(x, y);
+    if (k && !jupFound.has(k)) { jupFound.add(k); toast(`🪐 ${MOON_NAMES[k]}를 찾았어요!`, 1.8); }
+    const need = Object.keys(MOON_NAMES).filter(m => scope.moons[m].visible);
+    if (need.every(m => jupFound.has(m))) { completeObs('jupiter', `모두 찾았어요! 갈릴레이가 1610년에 처음 본 위성들입니다. 며칠마다 자리가 바뀌니 다른 날 다시 보세요.`); return; }
+    if (!k) scopeMsg = '위성은 목성 옆에 한 줄로 늘어선 작은 점이에요.';
+    else scopeMsg = '';
+    renderMission(); return;
+  }
+  if (scopeKey === 'sun' || scopeKey === 'saturn' || scopeKey === 'uranus') return;
   const p = scope.pick(x, y);
   if (scopeKey === 'earth') {
     if (!p) { scopeMsg = '지구 위를 눌러 주세요'; renderMission(); return; }
@@ -758,13 +813,14 @@ function updateQuest() {
   let q;
   if (!S.picked) q = `반짝이는 쓰레기 더미에 다가가 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 눌러 주워 보세요.`;
   else if (!S.sold) q = loadOf(inv) > 0 ? `주머니가 차면 <b>달토끼 방앗간</b>(🐰)에 가져가 파세요. ${pouchSummary(inv)}` : '쓰레기를 주워 보세요.';
-  else if (!O.earth) q = `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 지구를 보고 한반도를 찾아보세요.`;
-  else if (lv < 2) q = money >= 900 ? '<b>상점</b>에서 금성 망원경(2.1광분)을 사세요.' : `별사탕 <b>900</b>개를 모아 금성 망원경을 사세요. (${money.toLocaleString()} / 900)`;
-  else if (!O.venus) q = `망원경으로 <b>금성</b>의 모양을 확인하세요.`;
-  else if (lv < 3) q = money >= 1100 ? '<b>상점</b>에서 화성 망원경(3.0광분)을 사세요.' : `별사탕 <b>1,100</b>개를 모아 화성 망원경을 사세요. (${money.toLocaleString()} / 1,100)`;
-  else if (!O.mars) q = `망원경으로 <b>화성</b>의 하얀 극관을 찾아보세요.`;
-  else if (!westOpen()) q = `망원경 1단계를 모두 마쳤어요! 이제 <b>상점</b>에서 청소기·곡괭이를 마련해 <b>서쪽 마을 우주 광산</b>을 열어 보세요. 낚싯대로 하늘 쓰레기도 낚을 수 있어요.`;
-  else q = `서쪽 광산에서 광물을 캐고, 하늘 쓰레기를 낚아 별사탕을 모으세요. 수성 망원경은 다음 단계에 열립니다. 달 청소도 ${(cleanRatio() * 100).toFixed(1)}%`;
+  else {
+    const cur = SCOPES.find(x => x.lv === lv), next = SCOPES.find(x => x.lv === lv + 1);
+    const key = isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>';
+    if (cur && !O[cur.key]) q = `${key}으로 <b>${cur.name}</b>을(를) 보세요. 미션: ${cur.mission}`;
+    else if (next) q = money >= next.price ? `<b>상점</b>에서 ${next.name} 망원경(${next.scope})을 사세요.` : `별사탕 <b>${next.price.toLocaleString()}</b>개를 모아 ${next.name} 망원경을 사세요. (${money.toLocaleString()} / ${next.price.toLocaleString()})`;
+    else q = `아홉 개의 천체를 모두 봤어요! 북쪽 천문대 석판에 <b>빈칸 하나</b>가 남았습니다… (다음 단계)`;
+    if (lv >= 3 && O.mars && !westOpen()) q += `<br><span class="dim">상점에서 청소기·곡괭이를 마련하면 서쪽 광산이 열려요.</span>`;
+  }
   if (q !== $('questT').innerHTML) $('questT').innerHTML = q;
 }
 
