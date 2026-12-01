@@ -25,6 +25,8 @@ export class Bank {
     this.factor = +w.factor || this.factor; this.soldKg = +(w.stats?.sold_kg || 0);
     this.bonusDay = w.bonus_day; this.riddleDays = w.riddle_days | 0; this.gemDay = w.gem_day || null;
     p.milestones.riddle_days = this.riddleDays;
+    if (w.dolphin_at) p.milestones.dolphin_at = w.dolphin_at;
+    if (w.ended_at) p.milestones.ended_at = w.ended_at;
   }
   async rpc(fn, args) {
     const { data, error } = await this.net.sb.rpc(fn, args || {});
@@ -86,6 +88,17 @@ export class Bank {
   }
   gemFoundToday(p) { return this.online ? this.gemDay === todayKey() : p.milestones.gem_day === todayKey(); }
 
+  // 우주 돌고래 만나기 (해왕성 관측 뒤)
+  async dolphin(p) {
+    if (this.online) { const r = await this.rpc('p91_dolphin'); this.apply(r.wallet, p); return; }
+    if (!p.milestones.obs?.neptune) throw new Error('locked');
+    p.milestones.dolphin_at ||= new Date().toISOString();
+  }
+  // 명왕성 엔딩 기록 (해왕성 + 우주 돌고래 + 청소도 100%)
+  async ending(p) {
+    if (this.online) { const r = await this.rpc('p91_ending'); this.apply(r.wallet, p); return; }
+    p.milestones.ended_at ||= new Date().toISOString();
+  }
   async observe(p, key, km) {
     if (this.online) { const r = await this.rpc('p91_observe', { item: key, km: Math.round(km) }); this.apply(r.wallet, p); return r.reward | 0; }
     const o = p.milestones.obs ||= {}; if (o[key]) return 0;

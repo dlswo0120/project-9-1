@@ -5,7 +5,7 @@ import { eclDir } from './sky.js';
 // 망원경 화면: 맨눈으로는 빛점이던 행성을 사진 표면·실제 위상·얇은 대기로 보여 줌
 // 하늘만 따로 그리는 장면이라 지평선 아래에 있어도 볼 수 있음 (망원경 시야)
 const AU_KM = 149597870.7, C_KMS = 299792.458;
-const BODY = { venus: 'Venus', mars: 'Mars', mercury: 'Mercury', sun: 'Sun', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune' };
+const BODY = { venus: 'Venus', mars: 'Mars', mercury: 'Mercury', sun: 'Sun', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune', pluto: 'Pluto' };
 const PLANET_D = 800, PLANET_R = PLANET_D * Math.tan(2.2 * Math.PI / 180);
 // 행성마다: 사진, 기본색, 대기색, 화면에서의 크기(도), 처음 시야·확대 범위, 둘러보기 범위, 실제 자전축 사용 여부
 const CFG = {

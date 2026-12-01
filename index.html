@@ -191,6 +191,19 @@
 #rhythmUi .rbtns button{width:56px;height:56px;border-radius:50%;border:1px solid rgba(143,216,255,.5);background:rgba(143,216,255,.08);color:#cfefff;font-size:18px;transition:background .12s}
 #rhythmUi .rbtns button.lit{background:rgba(143,216,255,.7);color:#08223a}#rhythmClose{background:none;border:none;color:#8aa;font-size:12px}
 @media (max-width:700px){#rhythmUi{bottom:auto;top:42%}}
+#ending{position:fixed;inset:0;z-index:60;background:#000;color:#e8ecf7}
+#endCv{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1s}
+#endCap{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);width:min(680px,88vw);text-align:center;font-size:17px;line-height:1.6;text-shadow:0 2px 8px #000;opacity:0;background:rgba(4,8,20,.55);border-radius:14px;padding:10px 16px;box-sizing:border-box}
+#endCap.on{animation:capIn 5.5s ease forwards}@keyframes capIn{0%{opacity:0}12%{opacity:1}85%{opacity:1}100%{opacity:0}}
+#endSkip{position:absolute;right:16px;top:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#cfd6e8;border-radius:10px;padding:6px 12px;font-size:13px}
+#endCredits{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 20%,#121a33,#03040a)}
+#endCredits .roll{position:absolute;left:50%;transform:translateX(-50%);width:min(560px,90vw);text-align:center;animation:roll 48s linear forwards;top:100%}
+@keyframes roll{to{top:-115%}}
+#endCredits .h{font-size:34px;font-weight:700;color:#ffe3a6;margin:10px 0}#endCredits .h2{font-size:20px;font-weight:700;color:#9fc9ff;margin:6px 0}
+#endCredits .p{font-size:16px;line-height:1.7;margin:6px 0}#endCredits .s{font-size:12px;color:#7f88a6;margin:4px 0}#endCredits .sp{height:26px}
+#endCredits .k{display:flex;gap:14px;justify-content:center;font-size:14.5px;margin:7px 0}#endCredits .k span{color:#aab3cc;flex:1;text-align:right}#endCredits .k b{flex:1.4;text-align:left;font-weight:500}
+#endCredits .endBtns{position:absolute;left:0;right:0;bottom:18px;display:flex;gap:10px;justify-content:center}
+#endCredits .endBtns button{background:rgba(255,227,166,.12);border:1px solid rgba(255,227,166,.5);color:#ffe3a6;border-radius:12px;padding:10px 16px;font-size:14px}
 </style>
 </head>
 <body>
@@ -230,7 +243,7 @@
 <div id="ver"></div>
 <div id="mapBox" class="hidden"><canvas id="mini"></canvas><span>지도 (M)</span></div>
 <div id="sideBtns" class="hidden"><button class="mbtn" id="scopeBtn">🔭 망원경</button><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅<span id="chatBadge" class="hidden">0</span></button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
-<div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="avatarBtn">🐾 내 모습</button><button id="helpBtn">? 안내</button><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
+<div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="avatarBtn">🐾 내 모습</button><button id="endingBtn" class="hidden">🎞 엔딩 다시 보기</button><button id="helpBtn">? 안내</button><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
 <div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · M 키로 열고 닫기</span><button id="mapClose">✕</button></div><canvas id="bigmap"></canvas><div id="mapLegend"></div></div></div>
 <div id="inv" class="modal hidden"><div class="card invcard"><div class="mhead"><b>내 소지품</b><span id="invMoney"></span><button id="invClose">✕</button></div><div class="itabs"><button class="itab" data-t="pouch">내 주머니</button><button class="itab" data-t="bag">내 가방</button><button class="itab" data-t="tools">도구</button></div><div id="invBody"></div></div></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
@@ -242,6 +255,7 @@
 <div id="fade" class="hidden" style="position:fixed;inset:0;background:#000;z-index:30;opacity:0;transition:opacity .6s;pointer-events:none"></div>
 <div id="quest" class="hidden"><b>할 일</b><span id="questT"></span></div>
 <div id="actHint" class="hidden"></div>
+<div id="ending" class="hidden"></div>
 <div id="rhythmUi" class="hidden"><div id="rhythmMsg"></div><div class="rbtns"><button data-r="0">1</button><button data-r="1">2</button><button data-r="2">3</button><button data-r="3">4</button></div><button id="rhythmClose">그만하기</button></div>
 <div id="trade" class="modal hidden"><div class="card tradecard"><div class="mhead"><b id="tradeT">-</b><span id="tradeMoney"></span><button id="tradeClose">✕</button></div><div id="tradeBody"></div></div></div>
 <div id="scopeUi" class="hidden"><div class="vig"></div><div id="scopeGlare" class="hidden"></div><div class="ring"></div>
@@ -266,6 +280,6 @@
   <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.5.0"></script>
+<script type="module" src="./app.js?v=0.6.0"></script>
 </body>
 </html>

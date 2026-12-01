@@ -36,7 +36,7 @@ function drawWorld(g, view, st, opts) {
       g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `bold ${opts.font}px system-ui, sans-serif`;
       g.fillText(v.name, sx, sy - 2);
       g.font = `${opts.font * 0.78}px system-ui, sans-serif`; g.fillStyle = v.open ? '#ffe3a6' : '#c8cbd6';
-      g.fillText(v.open ? v.sub : v.key === 'west' ? (st.westOpen ? '⛏️ 광산 열림' : '🔒 청소기+곡괭이') : v.key === 'south' ? (st.southOpen ? '🐮 농장 열림' : '🔒 화성 관측') : '🔒 준비 중', sx, sy + opts.font);
+      g.fillText(v.open ? v.sub : v.key === 'west' ? (st.westOpen ? '⛏️ 광산 열림' : '🔒 청소기+곡괭이') : v.key === 'south' ? (st.southOpen ? '🐮 농장 열림' : '🔒 화성 관측') : v.key === 'north' ? (st.northOpen ? '🔭 천문대 열림' : '🔒 목성 관측 + 동물 모습') : '🔒 준비 중', sx, sy + opts.font);
     }
   }
   // 착륙선

@@ -7,6 +7,8 @@ export const PLACES = [
   { key: 'shop', name: '상점', sub: '도구 · 가방 · 망원경', icon: '🛒', x: 13, z: -13, r: 4.5 },
   { key: 'sphinx', name: '스핑크스 토끼', sub: '오늘의 수수께끼', icon: '🐇', x: -19, z: 4, r: 5 },
   { key: 'farm', name: '우주 농장', sub: '미노타우로스 · 우유 · 당근 주스', icon: '🐮', x: -66, z: 66, r: 4 },
+  { key: 'tablet', name: '천문대 석판', sub: '아홉 칸과 빈칸 하나', icon: '🪨', x: -70, z: -67, r: 3.5 },
+  { key: 'deck', name: '전망 언덕', sub: '하늘이 가장 넓게 보이는 곳', icon: '⛰️', x: -70, z: -89, r: 5 },
 ];
 export const SPHINX = { x: -28, z: 4 };
 // 걸어서 뚫고 지나가지 못하는 곳 [x, z, 반지름]
@@ -20,7 +22,7 @@ function boardTex(title, sub, color) {
   g.fillStyle = '#cfc5b0'; g.font = `34px ${FONT}`; g.fillText(sub, 256, 152);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-function board(title, sub, color, w = 3) {
+export function board(title, sub, color, w = 3) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 200 / 512), new THREE.MeshStandardMaterial({ map: boardTex(title, sub, color), roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.08, emissiveMap: null }));
   return m;
 }
