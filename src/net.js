@@ -1,3 +1,4 @@
+const AVATAR_KEYS = ['astro', 'rabbit', 'otter', 'quokka', 'dolphin'];
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_KEY, ROOM_MAX, ROOM_COUNT } from './config.js';
 
@@ -90,7 +91,7 @@ export class Net {
       ch.on('broadcast', { event: 's' }, ({ payload }) => this.onSignal(payload));
       ch.on('broadcast', { event: 'c' }, ({ payload }) => this.onChat(payload));
       ch.subscribe(async status => {
-        if (status === 'SUBSCRIBED') await ch.track({ n: me.nickname, c: me.suit_color, t: Date.now() });
+        if (status === 'SUBSCRIBED') { this.meInfo = me; await ch.track({ n: me.nickname, c: me.suit_color, a: me.avatar || 'astro', t: Date.now() }); }
         else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !decided) { decided = true; clearTimeout(timer); this.sb.removeChannel(ch); this.netDown = true; resolve(false); }
         else if ((status === 'CLOSED' || status === 'CHANNEL_ERROR') && this.channel === ch && decided) { this.online = false; this.emit('status', 'closed'); }
       });
@@ -102,7 +103,9 @@ export class Net {
     for (const [id, metas] of Object.entries(st)) {
       if (id === this.uid) continue; seen.add(id);
       const m = metas[0] || {};
-      if (!this.peers.has(id)) { this.peers.set(id, { id, n: String(m.n || '???').slice(0, 12), c: /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#f4f4f0' }); this.emit('join', this.peers.get(id)); }
+      const a = AVATAR_KEYS.includes(m.a) ? m.a : 'astro';
+      if (!this.peers.has(id)) { this.peers.set(id, { id, n: String(m.n || '???').slice(0, 12), c: /^#[0-9a-f]{6}$/i.test(m.c) ? m.c : '#f4f4f0', a }); this.emit('join', this.peers.get(id)); }
+      else if (this.peers.get(id).a !== a) { this.peers.get(id).a = a; this.emit('avatar', this.peers.get(id)); }   // 모습을 바꿈
     }
     for (const id of [...this.peers.keys()]) if (!seen.has(id)) { const p = this.peers.get(id); this.peers.delete(id); this.emit('leave', p); }
     this.emit('count', this.peers.size + 1);
@@ -128,6 +131,8 @@ export class Net {
     this.peers.clear(); this.netDown = false;
   }
 
+  // 내 모습(우주비행사·동물)을 바꾸면 다시 알림
+  async setAvatar(a) { if (this.meInfo) this.meInfo.avatar = a; if (this.channel && this.online) { try { await this.channel.track({ n: this.meInfo.nickname, c: this.meInfo.suit_color, a, t: Date.now() }); } catch { /* 다음 접속 때 반영 */ } } }
   sendMove(p) { if (this.online) this.channel.send({ type: 'broadcast', event: 'm', payload: { i: this.uid, ...p } }); }
   sendSignal(k) { if (this.online) this.channel.send({ type: 'broadcast', event: 's', payload: { i: this.uid, k } }); }
   sendChat(text) {

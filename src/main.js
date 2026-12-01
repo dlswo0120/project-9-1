@@ -11,12 +11,15 @@ import { Net, cleanText } from './net.js';
 import { QUALITY, savedQuality, storeQuality, makeEnvironment, Post } from './gfx.js';
 import { ChatLog } from './chatlog.js';
 import { TrashField } from './trash.js';
-import { buildPlaces, nearPlace, PLACES } from './buildings.js';
+import { buildPlaces, nearPlace, PLACES, COLLIDERS } from './buildings.js';
 import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js';
-import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG } from './economy.js';
+import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD } from './economy.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
 import { Mine } from './mine.js';
+import { South } from './south.js';
+import { AVATARS, setAvatar, animateAnimal } from './avatars.js';
+import { eclDir } from './sky.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -39,6 +42,7 @@ const steps = new Footprints(scene);
 const trash = new TrashField(scene);
 const skyTrash = new SkyTrash(scene, trash.glint);
 const mine = new Mine(scene);
+const south = new South(scene);
 const places = buildPlaces(scene);
 const scope = new Scope(sky);
 
@@ -90,11 +94,12 @@ const tags = $('tags');
 function makeTag(name) { const d = document.createElement('div'); d.className = 'tag'; d.innerHTML = '<div class="sig"></div><div class="bub hidden"></div><div class="nm"></div>'; d.querySelector('.nm').textContent = name; tags.appendChild(d); return d; }
 const myTag = makeTag('');
 net.on('join', p => {
-  const a = makeAstronaut(p.c); scene.add(a.group);
+  const a = makeAstronaut(p.c); setAvatar(a, p.a); scene.add(a.group);
   others.set(p.id, { astro: a, pos: new THREE.Vector3(0, -50, 0), target: null, yaw: 0, state: ST.IDLE, signal: null, tag: makeTag(p.n), bubbleT: 0, t: 0 });
   toast(`${p.n} 님이 달에 내렸습니다`);
   chatLog.add({ sys: true, text: !net.online ? `${p.n} 님이 이 구역에 있습니다` : `${p.n} 님이 달에 왔습니다` });
 });
+net.on('avatar', p => { const o = others.get(p.id); if (o) setAvatar(o.astro, p.a); });
 net.on('leave', p => { const o = others.get(p.id); if (!o) return; if (net.online) chatLog.add({ sys: true, text: `${p.n} 님이 달을 떠났습니다` }); scene.remove(o.astro.group); o.tag.remove(); others.delete(p.id); });
 net.on('move', m => {
   const o = others.get(m.i); if (!o || !Array.isArray(m.p)) return;
@@ -136,6 +141,7 @@ addEventListener('keydown', e => {
   if (k === 'z') toggleMode('lie');
   if (k === 'v') toggleView();
   if (k === 'h' || k === '?') openGuide(0);
+  if (rhythm && '1234'.includes(k)) { rhythmPress(+k - 1); return; }
   if ('12345'.includes(k)) doSignal(SIGNALS[+k - 1].key);
 });
 addEventListener('keyup', e => { const k = ({ 'ㄷ': 'e', 'ㅂ': 'q', 'ㅅ': 't' })[e.key] || e.key.toLowerCase(); keys.delete(k); });
@@ -259,7 +265,8 @@ function updateHud() {
   updateQuest();
 }
 function updateHp(dt) {
-  const rate = me.running ? -7 : ({ [ST.IDLE]: 2, [ST.WALK]: 0.5, [ST.RUN]: -7, [ST.AIR]: 0, [ST.SIT]: 7, [ST.LIE]: 12 }[me.state] ?? 0);   // 캥거루 달리기는 대부분 공중이라 '달리려는 중'으로 셈
+  const juice = performance.now() < (me.juiceUntil || 0) ? 0.5 : 1;   // 당근 주스: 달리기 체력 절반만
+  const rate = me.running ? -7 * juice : ({ [ST.IDLE]: 2, [ST.WALK]: 0.5, [ST.RUN]: -7 * juice, [ST.AIR]: 0, [ST.SIT]: 7, [ST.LIE]: 12 }[me.state] ?? 0);   // 캥거루 달리기는 대부분 공중이라 '달리려는 중'으로 셈
   me.hp = THREE.MathUtils.clamp(me.hp + rate * dt, 0, 100);
   if (me.hp <= 0 && !me.tired) { me.tired = true; toast('숨이 차요. 걷거나, 앉거나 누워서 쉬면 회복됩니다', 4); }
   if (me.tired && me.hp >= 30) me.tired = false;
@@ -307,7 +314,8 @@ async function start() {
 }
 async function connect() {
   sessionStart = performance.now();
-  const ok = await net.join({ nickname: progress.nickname, suit_color: progress.suit_color });
+  setAvatar(meAstro, avatarOwned(progress.milestones.avatar) ? progress.milestones.avatar : 'astro');
+  const ok = await net.join({ nickname: progress.nickname, suit_color: progress.suit_color, avatar: meAstro.kind });
   if (!ok) toast('다른 사람과 연결하지 못했습니다. 혼자서도 둘러볼 수 있습니다', 5);
 }
 let sessionStart = 0;
@@ -338,6 +346,7 @@ $('stNext').onclick = () => { if (storyPage < STORY.length - 1) { storyPage++; r
 $('stSkip').onclick = closeStory;
 $('story').addEventListener('keydown', e => e.stopPropagation());
 $('storyBtn').onclick = () => { $('menu').classList.add('hidden'); openStory(); };
+$('avatarBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress) openTrade('avatar'); };
 try { if (!localStorage.getItem('p91_story_seen')) openStory(); } catch { openStory(); }
 
 // ---------- 안내(튜토리얼) ----------
@@ -381,7 +390,7 @@ function togglePanel(id) {
   if (id === 'mapFull') { full.draw(mapState()); renderMapLegend(); }
 }
 function mapState() {
-  return { me: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, earth: sky.earthDir, places: PLACES, piles: trash.pileSpots(), sky: skyTrash.spots(), westOpen: !!progress && westOpen(),
+  return { me: { x: me.pos.x, z: me.pos.z, yaw: me.yaw }, earth: sky.earthDir, places: PLACES, piles: trash.pileSpots(), sky: skyTrash.spots(), westOpen: !!progress && westOpen(), southOpen: !!progress && !!obs().mars,
     others: [...others.values()].filter(o => o.target).map(o => ({ x: o.pos.x, z: o.pos.z, n: o.tag.querySelector('.nm').textContent })) };
 }
 function renderMapLegend() {
@@ -483,11 +492,13 @@ function useAction() {
   if (!started || modalOpen()) return;
   const pl = nearPlace(me.pos.x, me.pos.z);
   if (pl) { openTrade(pl.key); return; }
+  if (southAction()) return;
   if (me.mode) setMode(null);
   const tool = progress.inventory.equip;
   if (tool === 'vacuum') return;                                   // 청소기는 누르고 있는 동안 updateWork에서
   if (me.coolT > 0) return;
   if (tool === 'rod') {
+    if (south.otterReach(me.pos)) { startFish({ otter: true }); return; }
     const d = skyTrash.nearest(me.pos);
     if (d) startFish(d); else toast(skyTrash.nearest(me.pos, 30) ? '조금 더 가까이(9m 안) 가서 던지세요' : '하늘에 반짝이며 떠다니는 위성 쓰레기를 찾아보세요 (지도에 하늘색 점)', 2.5);
     return;
@@ -553,7 +564,7 @@ let fish = null;
 function startFish(d) {
   keys.clear(); if (me.mode) setMode(null);
   fish = { d, hits: 0, miss: 0, x: 0, dir: 1, speed: (0.75 + Math.random() * 0.2) * (isTouch ? 0.85 : 1), zone: newZone(0.24) };   // 휴대폰은 조금 느리게
-  skyTrash.hook(d); $('fishUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); renderFish();
+  if (!d.otter) skyTrash.hook(d); $('fishUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); renderFish();
 }
 function newZone(w) { const a = 0.08 + Math.random() * (0.84 - w); return [a, a + w]; }
 function renderFish() {
@@ -578,6 +589,11 @@ function fishHit() {
 function endFish(ok, quiet) {
   if (!fish) return;
   const d = fish.d; fish = null; $('fishUi').classList.add('hidden'); hintKey = '#';
+  if (d.otter) {
+    if (ok) { south.otter.state = 'follow'; toast('🦦 수달의 보물 돌을 낚았어요! 수달이 따라와요. 수달 옆에서 E로 돌려주세요', 5); }
+    else if (!quiet) toast('🦦 수달이 돌을 꼭 쥐고 놓지 않았어요', 2.5);
+    return;
+  }
   if (!ok) { skyTrash.release(d, false); if (!quiet) toast('위성 쓰레기가 멀리 날아갔어요', 2.5); return; }
   const k = skyTrash.pickItem();
   if (!stash(progress.inventory, k)) { skyTrash.release(d, false); toast('가방이 가득 차서 놓쳤어요. 방앗간에서 먼저 파세요', 3); return; }
@@ -593,9 +609,127 @@ function updateFish(dt) {
 $('fishCancel').onclick = () => endFish(false, true);
 $('fishBar').addEventListener('pointerdown', e => { e.preventDefault(); fishHit(); });
 
+
+
+// ── 동물 아바타 ──
+function avatarOwned(k) { return k === 'astro' || !!progress?.milestones.avatars?.[k]; }
+function unlockAvatar(k) {
+  const a = AVATARS.find(x => x.key === k); if (!a) return;
+  (progress.milestones.avatars ||= {})[k] = new Date().toISOString(); save();
+  toast(`${a.icon} ${a.name} 모습을 얻었어요! 메뉴 → 🐾 내 모습에서 입을 수 있어요`, 6);
+}
+function wearAvatar(k) {
+  if (!avatarOwned(k)) return;
+  setAvatar(meAstro, k); progress.milestones.avatar = k; net.setAvatar(k); save();
+  toast(`${AVATARS.find(x => x.key === k).icon} 모습을 바꿨어요`, 2);
+}
+
+// ── 돌고래 퀘스트: 누워서 돌고래자리 찾기 → 돌고래 소리 따라 하기 ──
+const DEL_STARS = [[314.06, 29.07], [316.34, 31.92], [317.38, 33.02], [319.37, 32.70], [318.11, 31.94], [316.34, 31.92]];   // ε→β→α→γ→δ→β (황경·황위, 실제 별 위치)
+const delLine = (() => {
+  const pts = DEL_STARS.map(([l, b]) => eclDir(l, b).multiplyScalar(1500));
+  const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0, depthWrite: false }));
+  ln.renderOrder = 2; ln.frustumCulled = false; sky.root.add(ln); return ln;
+})();
+let delHold = 0, rhythm = null;
+function dolphinCheck(dt) {
+  const ms = progress.milestones, found = !!ms.delphinus;
+  delLine.material.opacity += ((found || delHold > 0 ? 0.75 : 0) - delLine.material.opacity) * Math.min(1, dt * 3);
+  if (!south.open || found || !(me.mode === 'lie' && me.view)) { delHold = 0; return; }
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const ang = dir.angleTo(sky.skyDir(317, 31.5)) * 180 / Math.PI;
+  if (ang < 7) { delHold += dt; if (toastT <= 0) toast('🐬 저기 작은 별 다섯 개… 계속 바라보세요', 1.5); }
+  else delHold = Math.max(0, delHold - dt * 2);
+  if (delHold > 3) { ms.delphinus = new Date().toISOString(); delHold = 0; save(); toast('🐬 돌고래자리를 찾았어요! 메뉴 → 🐾 내 모습에서 돌고래 소리를 따라 해 보세요', 6); }
+}
+let audio = null;
+function whistle(i) {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain(), f = [700, 900, 1150, 1450][i], now = audio.currentTime;
+    o.type = 'sine'; o.frequency.setValueAtTime(f, now); o.frequency.exponentialRampToValueAtTime(f * 1.5, now + 0.25);
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.15, now + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    o.connect(g).connect(audio.destination); o.start(now); o.stop(now + 0.35);
+  } catch { /* 소리 못 냄 */ }
+  const b = document.querySelector(`#rhythmUi [data-r="${i}"]`); if (b) { b.classList.add('lit'); setTimeout(() => b.classList.remove('lit'), 260); }
+}
+function startRhythm() { rhythm = { round: 0, seq: [], pos: 0, listen: false }; $('rhythmUi').classList.remove('hidden'); nextRhythm(); }
+function nextRhythm() {
+  const R = rhythm; R.seq = Array.from({ length: 3 + R.round }, () => Math.floor(Math.random() * 4)); R.pos = 0; R.listen = false;
+  $('rhythmMsg').textContent = `🐬 ${R.round + 1}/3번째 노래를 잘 들어 보세요`;
+  R.seq.forEach((n, i) => setTimeout(() => rhythm === R && whistle(n), 600 + i * 550));
+  setTimeout(() => { if (rhythm !== R) return; R.listen = true; $('rhythmMsg').textContent = '이제 따라 해 보세요 (1~4 키 또는 버튼)'; }, 600 + R.seq.length * 550);
+}
+function rhythmPress(n) {
+  const R = rhythm; if (!R || !R.listen) return; whistle(n);
+  if (R.seq[R.pos] !== n) { R.listen = false; $('rhythmMsg').textContent = '🐬 끼익? 다시 들려줄게요'; setTimeout(() => rhythm === R && nextRhythm(), 1200); return; }
+  if (++R.pos < R.seq.length) return;
+  R.listen = false;
+  if (++R.round < 3) { $('rhythmMsg').textContent = '🐬 끼끼끽! 잘했어요'; setTimeout(() => rhythm === R && nextRhythm(), 1000); return; }
+  $('rhythmMsg').textContent = '🐬 돌고래가 친구로 받아 줬어요!'; setTimeout(endRhythm, 1500);
+  if (!avatarOwned('dolphin')) unlockAvatar('dolphin');
+}
+function endRhythm() { rhythm = null; $('rhythmUi').classList.add('hidden'); }
+$('rhythmUi').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) rhythmPress(+b.dataset.r); else if (e.target.id === 'rhythmClose') endRhythm(); });
+
+// ── 남쪽 마을: 숨은 보석 · 떠오른 젖소 · 쿼카 · 수달 ──
+function othersNear(p, r) { let n = 0; for (const o of others.values()) if (o.pos.distanceTo(p) < r) n++; return n; }
+function southAction() {
+  if (!progress) return false;
+  const o = south.otter;
+  if (south.otterNear(me.pos)) {           // 수달에게 돌 돌려주기 → 헬륨-3 결정
+    o.state = 'away'; o.t = 0; const ms = progress.milestones; ms.otter = (ms.otter || 0) + 1;
+    const got = stash(progress.inventory, 'he3');
+    toast(`🦦 고마워! 수달이 ${got ? '💠 헬륨-3 결정을 줬어요' : '선물을 주려 했지만 가방이 가득 찼어요'} (돌려준 횟수 ${ms.otter}/10)`, 4);
+    if (ms.otter >= 10 && !avatarOwned('otter')) unlockAvatar('otter');
+    updateHud(); save(); return true;
+  }
+  if (!south.open) return false;
+  if (south.nearGem(me.pos) && !bank.busy) {
+    bank.busy = true;
+    bank.gem(progress).then(r => { toast(r ? `💎 숨은 보석을 찾았어요! +${r} 별사탕 (내일은 다른 곳에 숨어요)` : '💎 오늘 보석은 이미 찾았어요', 4); updateHud(); save(); })
+      .catch(err => toast(bankMessage(err), 3)).finally(() => { bank.busy = false; });
+    return true;
+  }
+  const cow = south.floatingCow(me.pos);
+  if (cow) { south.catchCow(cow); const ms = progress.milestones; ms.cows = (ms.cows || 0) + 1; toast('🐄 음매~ 떠오른 우주 젖소를 잡아 왔어요. 미노타우로스가 고마워해요', 3); return true; }
+  if (south.nearQuokka(me.pos)) {
+    const n = othersNear(me.pos, 8);
+    if (n >= 2) { takePhoto(`쿼카와 ${n + 1}명`); if (!avatarOwned('quokka')) unlockAvatar('quokka'); }
+    else toast(`📸 쿼카 단체 사진은 다른 사람 2~4명과 함께 찍어야 해요 (지금 근처 ${n}명). 혼자라면 옆에 앉아(C) 보세요`, 4);
+    return true;
+  }
+  return false;
+}
+let quokkaSitAt = 0;
+function quokkaCheck() {          // 쿼카 옆에 앉으면 함께 웃음 → 10번이면 이모션 해금
+  if (!south.open || me.mode !== 'sit' || !south.nearQuokka(me.pos) || performance.now() - quokkaSitAt < 60e3) return;
+  quokkaSitAt = performance.now(); const ms = progress.milestones; ms.quokka_smile = (ms.quokka_smile || 0) + 1;
+  toast('😊 쿼카가 따라 앉아 활짝 웃어요', 2.5);
+}
+function takePhoto(label) {
+  post.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png'), a = document.createElement('a');
+  a.href = url; a.download = `project9+1_${label.replace(/\s/g, '_')}_${todayKeyLocal()}.png`; a.click();
+  toast(`📸 ${label} 단체 사진을 저장했어요`, 3);
+}
+const todayKeyLocal = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 // ── 달토끼 방앗간 · 상점 ──
-let tradeKey = null, lastSale = null;
-function openTrade(key) { tradeKey = key; lastSale = null; keys.clear(); ['mapFull', 'inv'].forEach(closePanel); renderTrade(); $('trade').classList.remove('hidden'); $('actHint').classList.add('hidden'); }
+let tradeKey = null, lastSale = null, riddleState = null, riddleMsg = '';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function eatFood(k) {
+  if (k === 'milk') { me.hp = Math.min(100, me.hp + 50); toast('🥛 우주 우유를 마셨어요. 체력 +50 (입가에 하얀 수염)', 3); }
+  else if (k === 'juice') { me.juiceUntil = performance.now() + 5 * 60e3; toast('🥕 당근 주스! 5분 동안 달려도 덜 힘들어요', 3); }
+  const S = st(); S.food = (S.food || 0) + 1;
+}
+// 스핑크스 토끼 입 속 터널 → 서쪽 마을 입구
+function tunnelToWest() {
+  const fade = $('fade'); fade.classList.remove('hidden'); fade.style.opacity = '1';
+  setTimeout(() => { me.pos.set(mine.center.x + 20, groundY(mine.center.x + 20, mine.center.z) + 0.5, mine.center.z); me.vel.set(0, 0, 0); me.yaw = -Math.PI / 2; cam.yaw = me.yaw; toast('🕳 토끼 입 속 터널을 지나 서쪽 마을 우주 광산에 왔어요', 3.5); fade.style.opacity = '0'; setTimeout(() => fade.classList.add('hidden'), 600); }, 700);
+}
+function openTrade(key) {
+  if (key === 'sphinx') { riddleState = null; riddleMsg = ''; bank.riddle().then(r => { riddleState = r || 'offline'; if (tradeKey === 'sphinx' && isOpen('trade')) renderTrade(); }).catch(() => { riddleState = 'offline'; if (tradeKey === 'sphinx') renderTrade(); }); }
+  tradeKey = key; lastSale = null; keys.clear(); ['mapFull', 'inv'].forEach(closePanel); renderTrade(); $('trade').classList.remove('hidden'); $('actHint').classList.add('hidden'); }
 $('tradeClose').onclick = () => closePanel('trade');
 function renderTrade() {
   const inv = progress.inventory, money = progress.money | 0, f = priceFactor();
@@ -613,6 +747,37 @@ function renderTrade() {
     } else if (!lastSale) h += `<p class="dim">가져온 쓰레기가 없어요. 달에 반짝이는 더미를 주워 오면 별사탕으로 바꿔 드립니다.</p>`;
     h += `<div class="tsec">오늘 매입가</div><div class="ilist">${Object.values(ITEMS).map(d => `<div><span>${d.icon} ${d.name}</span><span class="dim">${d.kg}kg · ${(d.v * f).toFixed(2)} 🍬</span></div>`).join('')}</div>
       <p class="dim">작은 조각은 값이 싸지만 쓰레받기로 한 번에 쓸어 담을 수 있어요. 하늘 쓰레기와 광물은 무겁지만 비쌉니다.</p>${bank.online ? '' : '<p class="dim">지금은 서버에 연결되지 않아 이 기기에만 기록됩니다.</p>'}`;
+  } else if (tradeKey === 'sphinx') {
+    $('tradeT').textContent = '🐇 스핑크스 토끼';
+    h += `<div class="say">🐇 "나의 수수께끼를 맞히면 별사탕 <b>${RIDDLE_REWARD}</b>개를 주지. 하루에 세 번까지 답할 수 있다."</div>`;
+    const R = riddleState;
+    if (!R) h += '<p class="dim">토끼가 생각하는 중…</p>';
+    else if (R === 'offline') h += '<p class="dim">서버에 연결됐을 때만 수수께끼를 낼 수 있어요. 잠시 뒤 다시 와 주세요.</p>';
+    else {
+      h += `<div class="tsec">오늘의 수수께끼</div><div class="say" style="font-size:15px">${esc(R.q)}</div>`;
+      if (R.solved) h += `<p>✔ 오늘 수수께끼를 맞혔어요. 내일 새 수수께끼가 나옵니다.</p>`;
+      else if (R.tries_left <= 0) h += `<p class="dim">오늘 기회를 모두 썼어요. 내일 다시 도전하세요.</p>`;
+      else h += `<div class="tline"><input id="riddleIn" maxlength="30" placeholder="정답을 적어 보세요" style="flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:9px 10px;color:var(--ink);font-size:15px"><button id="riddleGo">답하기</button></div><p class="dim">남은 기회 ${R.tries_left}번</p>`;
+      if (R.hint) h += `<p class="dim">💡 힌트: ${esc(R.hint)}</p>`;
+      if (riddleMsg) h += `<p>${riddleMsg}</p>`;
+      h += `<p class="dim">🐰 토끼 아바타: 수수께끼를 맞힌 날 ${Math.min(7, R.days)} / 7일</p>`;
+    }
+    h += `<div class="tsec">입 속 터널</div>` + (westOpen() ? `<button class="bigbtn" id="tunnelGo">🕳 입 속 터널로 서쪽 마을 가기</button>` : `<p class="dim">토끼의 입은 서쪽 마을 우주 광산으로 이어지는 터널이에요. 청소기와 곡괭이가 있으면 지나갈 수 있어요.</p>`);
+  } else if (tradeKey === 'avatar') {
+    $('tradeT').textContent = '🐾 내 모습';
+    const ms = progress.milestones;
+    h += `<div class="say">남쪽 마을 퀘스트를 마치면 동물 모습을 얻어요. 고른 모습은 다른 사람에게도 보여요.</div>`
+      + AVATARS.map(a => { const own = avatarOwned(a.key), on = meAstro.kind === a.key;
+        const btn = on ? '<span class="dim">입는 중</span>' : own ? `<button data-av="${a.key}">입기</button>` : '<span class="dim">🔒</span>';
+        const prog = own ? '' : a.key === 'rabbit' ? ` (${Math.min(7, ms.riddle_days | 0)}/7일)` : a.key === 'otter' ? ` (${Math.min(10, ms.otter | 0)}/10)` : a.key === 'dolphin' && ms.delphinus ? ' (돌고래자리 찾음 ✔)' : '';
+        return `<div class="tline ${own ? '' : 'off'}"><span class="ti">${a.icon}</span><span><b>${a.name}</b><br><span class="dim">${own ? '얻음' : a.quest}${prog}</span></span>${btn}</div>`; }).join('');
+    if (ms.delphinus && !avatarOwned('dolphin')) h += `<button class="bigbtn" id="rhythmGo">🐬 돌고래 소리 따라 하기</button>`;
+    h += '<p class="dim">남쪽 마을은 화성을 관측하면 열려요. 돌고래자리는 남쪽 마을이 열린 뒤 누워서(Z·눕기) 하늘을 보면 찾을 수 있어요.</p>';
+  } else if (tradeKey === 'farm') {
+    $('tradeT').textContent = '🐮 우주 농장';
+    h += `<div class="say">🐂 미노타우로스: "어서 와. 무서워 보여도 젖소들한테 자장가를 불러 주는 게 내 일이야."</div><div class="tsec">농장 음식</div>`
+      + FOODS.map(fd => `<div class="tline"><span class="ti">${fd.icon}</span><span><b>${fd.name}</b><br><span class="dim">${fd.desc}</span></span><button data-buy="food:${fd.key}" ${money < fd.price ? 'disabled' : ''}>${fd.price} 🍬</button></div>`).join('')
+      + `<p class="dim">먹은 효과는 바로 적용돼요. 우유를 마시면 체력이 차고, 당근 주스는 5분 동안 달리기가 덜 힘들어요.</p>`;
   } else {
     $('tradeT').textContent = '🛒 상점';
     h += `<div class="tsec">도구</div>` + TOOLS.filter(x => !x.base).map(x => {
@@ -638,8 +803,23 @@ function renderTrade() {
   }
   $('tradeBody').innerHTML = h;
 }
+$('tradeBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'riddleIn') { e.preventDefault(); $('riddleGo')?.click(); } });
 $('tradeBody').addEventListener('click', async e => {
   if (bank.busy) return;
+  if (e.target.id === 'tunnelGo') { closePanel('trade'); tunnelToWest(); return; }
+  if (e.target.id === 'rhythmGo') { closePanel('trade'); startRhythm(); return; }
+  if (e.target.dataset.av) { wearAvatar(e.target.dataset.av); renderTrade(); return; }
+  if (e.target.id === 'riddleGo') {
+    const ans = ($('riddleIn')?.value || '').trim(); if (!ans) return;
+    bank.busy = true; e.target.disabled = true;
+    try {
+      const r = await bank.riddleAnswer(progress, ans); riddleState = r.state;
+      riddleMsg = r.ok ? `🎉 정답! 별사탕 <b>+${r.reward}</b>` : r.state.tries_left > 0 ? '❌ 틀렸어요. 힌트를 보고 다시 생각해 보세요.' : '❌ 아쉬워요. 내일 새 수수께끼로 다시 만나요.';
+      if (r.ok) { toast(`🐇 수수께끼 정답! +${r.reward} 별사탕`, 3); if (r.state.days >= 7 && !avatarOwned('rabbit')) unlockAvatar('rabbit'); }
+    } catch (err) { riddleMsg = bankMessage(err); }
+    finally { bank.busy = false; renderTrade(); updateHud(); save(); }
+    return;
+  }
   if (e.target.id === 'sellAll') {
     bank.busy = true; e.target.disabled = true; e.target.textContent = '토끼가 무게를 다는 중…';
     try {
@@ -653,12 +833,13 @@ $('tradeBody').addEventListener('click', async e => {
   }
   const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return;
   const [kind, key] = b.dataset.buy.split(':');
-  const item = kind === 'tool' ? TOOL[key] : kind === 'bag' ? BAG[key] : SCOPES.find(x => x.lv === +key);
+  const item = kind === 'tool' ? TOOL[key] : kind === 'bag' ? BAG[key] : kind === 'food' ? FOODS.find(x => x.key === key) : SCOPES.find(x => x.lv === +key);
   if (!item) return;
   bank.busy = true; b.disabled = true;
   try {
     await bank.buy(progress, kind, kind === 'scope' ? item.key : key);
-    if (kind === 'tool') { equipTool(key, true); toast(`${item.icon} ${item.name}을(를) 샀습니다. 손에 들었어요`, 3); }
+    if (kind === 'food') eatFood(key);
+    else if (kind === 'tool') { equipTool(key, true); toast(`${item.icon} ${item.name}을(를) 샀습니다. 손에 들었어요`, 3); }
     else if (kind === 'bag') toast(`🎒 ${item.name}을(를) 샀습니다. 이제 ${capOf(progress.inventory)}kg까지 들 수 있어요`, 4);
     else { obs()[`bought_${item.key}`] = new Date().toISOString(); toast(`🔭 ${item.scope}을(를) 샀습니다. ${isTouch ? '망원경 버튼' : 'T 키'}으로 ${item.name}을 보세요`, 5); }
   } catch (err) { toast(bankMessage(err), 4); }
@@ -852,6 +1033,14 @@ function updateMe(dt) {
   // 갈 수 있는 범위
   const dxc = me.pos.x - PLAY_CENTER.x, dzc = me.pos.z - PLAY_CENTER.z, r = Math.hypot(dxc, dzc);
   if (r > PLAY_RADIUS) { me.pos.x = PLAY_CENTER.x + dxc * PLAY_RADIUS / r; me.pos.z = PLAY_CENTER.z + dzc * PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
+  // 큰 구조물은 뚫고 지나가지 않음
+  for (const [cx, cz, cr] of COLLIDERS) { const ox = me.pos.x - cx, oz = me.pos.z - cz, od = Math.hypot(ox, oz); if (od < cr && od > 1e-3) { me.pos.x = cx + ox / od * cr; me.pos.z = cz + oz / od * cr; } }
+  // 남쪽 마을: 화성 관측을 마쳐야 들어감
+  if (progress && south.inside(me.pos.x, me.pos.z) && !obs().mars) {
+    const sx = me.pos.x - south.center.x, sz = (me.pos.z - south.center.z) || -0.01, sr = Math.hypot(sx, sz), R = south.r + 0.3;
+    me.pos.x = south.center.x + sx / sr * R; me.pos.z = south.center.z + sz / sr * R;
+    if (toastT <= 0) toast('🐮 남쪽 마을 우주 농장은 망원경으로 화성 관측을 마치면 들어갈 수 있어요', 4);
+  }
   // 서쪽 마을: 청소기와 곡괭이가 있어야 들어감
   if (progress && mine.inside(me.pos.x, me.pos.z) && !westOpen()) {
     const wx = me.pos.x - mine.center.x, wz = me.pos.z - mine.center.z, wr = Math.hypot(wx, wz) || 1, R = mine.r + 0.3;
@@ -947,17 +1136,17 @@ function frame() {
     if (Math.floor(t * 10) !== Math.floor((t - dt) * 10)) { mini.draw(mapState()); if (isOpen('mapFull')) full.draw(mapState()); }
   }
   meAstro.group.position.copy(me.pos); meAstro.group.rotation.y = me.yaw;
-  animate(meAstro, me.state, t, dt, selfView.signal); tickView(selfView, dt);
+  animate(meAstro, me.state, t, dt, selfView.signal); animateAnimal(meAstro, me.state, t); tickView(selfView, dt);
   for (const o of others.values()) {
     if (o.target) o.pos.lerp(o.target, Math.min(1, dt * 8));
     o.astro.group.position.copy(o.pos);
     let d = o.yaw - o.astro.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.astro.group.rotation.y += d * Math.min(1, dt * 8);
-    o.t += dt; animate(o.astro, o.state, o.t, dt, o.signal); tickView(o, dt);
+    o.t += dt; animate(o.astro, o.state, o.t, dt, o.signal); animateAnimal(o.astro, o.state, o.t); tickView(o, dt);
     placeTag(o.tag, o.pos, o.state === ST.LIE ? 0.8 : 1.9, !!o.target);
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  trash.update(dt, me.pos, t); places.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); } skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
@@ -999,6 +1188,6 @@ let fpsAcc = 0, fpsN = 0, fpsWarned = false;
 // 시작 전 배경: 착륙 광장에서 지구 쪽 바라보기
 cam.yaw = Math.atan2(sky.earthDir.x, sky.earthDir.z);
 me.yaw = cam.yaw;
-window.__p91 = { version: VERSION, me, sky, net, camera, cam, trash, scope, skyTrash, mine, bank, get progress() { return progress; } };
+window.__p91 = { south, meAstro, version: VERSION, me, sky, net, camera, cam, trash, scope, skyTrash, mine, bank, get progress() { return progress; } };
 window.__fish = () => fish && { x: fish.x, in: fish.x >= fish.zone[0] + 0.02 && fish.x <= fish.zone[1] - 0.02, hits: fish.hits };
 frame();

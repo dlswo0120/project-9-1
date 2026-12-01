@@ -55,6 +55,12 @@ export const SCOPES = [
   { lv: 8, key: 'uranus', name: '천왕성', scope: '2.4광시 망원경', price: 7500, reward: 1880, mission: '옆으로 누운 행성 확인' },
   { lv: 9, key: 'neptune', name: '해왕성', scope: '4광시 망원경', price: 9600, reward: 2400, mission: '푸른 점 찾기' },
 ];
+// 남쪽 마을 우주 농장 음식 (화성 관측 후)
+export const FOODS = [
+  { key: 'milk', name: '우주 우유', icon: '🥛', price: 100, desc: '체력 +50, 입가에 하얀 수염' },
+  { key: 'juice', name: '당근 주스', icon: '🥕', price: 150, desc: '5분 동안 달릴 때 체력이 절반만 닳음' },
+];
+export const RIDDLE_REWARD = 200, GEM_REWARD = 500, RIDDLE_TRIES = 3;
 export const DAILY_BONUS = 100;
 export const CLEAN_GOAL_KG = 2000;   // 이만큼 팔면 청소도 100%
 

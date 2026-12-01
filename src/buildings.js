@@ -5,7 +5,12 @@ import { groundY } from './terrain.js';
 export const PLACES = [
   { key: 'mill', name: '달토끼 방앗간', sub: '쓰레기 팔기', icon: '🐰', x: -14, z: -14, r: 5 },
   { key: 'shop', name: '상점', sub: '도구 · 가방 · 망원경', icon: '🛒', x: 13, z: -13, r: 4.5 },
+  { key: 'sphinx', name: '스핑크스 토끼', sub: '오늘의 수수께끼', icon: '🐇', x: -19, z: 4, r: 5 },
+  { key: 'farm', name: '우주 농장', sub: '미노타우로스 · 우유 · 당근 주스', icon: '🐮', x: -66, z: 66, r: 4 },
 ];
+export const SPHINX = { x: -28, z: 4 };
+// 걸어서 뚫고 지나가지 못하는 곳 [x, z, 반지름]
+export const COLLIDERS = [[-26.5, 4, 3.6], [-31, 4, 4.6], [-35.5, 4, 4.8], [-39, 4, 4.2], [-24.4, 1.6, 1.4], [-24.4, 6.4, 1.4]];   // 동쪽 마을 서쪽 끝, 착륙 광장을 바라봄 (입 = 서쪽 마을로 가는 터널)
 
 const FONT = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 function boardTex(title, sub, color) {
@@ -84,7 +89,41 @@ export function buildPlaces(scene) {
     scene.add(g);
     anim.push(t => { tele.rotation.y = Math.sin(t * 0.4) * 0.6; });
   }
-  return { update: t => anim.forEach(f => f(t)) };
+  // ── 스핑크스 토끼 (거대한 바위 토끼, 스핑크스 자세로 엎드려 입을 벌림) ──
+  {
+    const g = new THREE.Group(); g.position.set(SPHINX.x, groundY(SPHINX.x, SPHINX.z) - 0.3, SPHINX.z); g.rotation.y = Math.PI / 2;   // 얼굴이 +x(광장) 쪽
+    const rock = new THREE.MeshStandardMaterial({ color: 0xb4ab9c, roughness: 0.95, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0c0b0a, roughness: 1 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(4.2, 18, 12), rock); body.scale.set(1.15, 0.85, 2.0); body.position.set(0, 3.0, -5.5); g.add(body);
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 10), rock); haunch.scale.set(1.35, 0.9, 1.1); haunch.position.set(0, 2.6, -10.5); g.add(haunch);
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), rock); tail.position.set(0, 3.4, -13.6); g.add(tail);
+    for (const s of [-1, 1]) {   // 앞발 (앞으로 쭉)
+      const paw = new THREE.Mesh(new THREE.CapsuleGeometry(1.0, 4.2, 6, 10), rock); paw.rotation.x = Math.PI / 2; paw.position.set(s * 2.4, 0.9, 1.6); g.add(paw);
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 8), rock); toe.scale.set(1, 0.7, 1.1); toe.position.set(s * 2.4, 0.8, 4.0); g.add(toe);
+    }
+    const head = new THREE.Group(); head.position.set(0, 6.6, -0.6); g.add(head);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(3.3, 20, 14), rock); skull.scale.set(1.05, 0.95, 1.0); head.add(skull);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, 5.2, 6, 10), rock); ear.position.set(s * 1.4, 4.6, -1.4); ear.rotation.set(-0.45, 0, -s * 0.18); head.add(ear);
+      const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 4.2, 4, 8), new THREE.MeshStandardMaterial({ color: 0xc9a9a0, roughness: 1 })); inner.position.set(s * 1.4, 4.7, -0.85); inner.rotation.copy(ear.rotation); head.add(inner);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0x9fc9ff, emissiveIntensity: 0 })); eye.position.set(s * 1.55, 0.9, 2.75); head.add(eye); g.userData['eye' + s] = eye;
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 10), rock); cheek.scale.set(1, 0.85, 0.9); cheek.position.set(s * 1.5, -1.2, 2.3); head.add(cheek);
+    }
+    // 크게 벌린 입 (터널 입구) + 앞니 두 개가 문기둥
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(1.75, 24), dark); mouth.scale.set(1, 1.25, 1); mouth.position.set(0, -2.0, 3.32); head.add(mouth);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.32, 8, 24), rock); lip.scale.set(1, 1.25, 1); lip.position.set(0, -2.0, 3.2); head.add(lip);
+    const toothMat = new THREE.MeshStandardMaterial({ color: 0xf1ece0, roughness: 0.6 });
+    for (const s of [-1, 1]) { const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.5, 0.35), toothMat); tooth.position.set(s * 0.42, -0.55, 3.45); head.add(tooth); }
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc98f8f, roughness: 0.8 })); nose.scale.set(1.3, 0.8, 0.8); nose.position.set(0, 0.25, 3.3); head.add(nose);
+    // 수수께끼 석판
+    const plate = board('스핑크스 토끼', '하루 한 번 수수께끼', '#d9c7a3', 3.2); plate.position.set(0, 1.0, 6.4); plate.rotation.x = -0.25; g.add(plate);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.4, 0.4), rock); post.position.set(0, 0.35, 6.55); g.add(post);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(g);
+    anim.push(t => { head.rotation.z = Math.sin(t * 0.25) * 0.02; for (const s of [-1, 1]) { const e = g.userData['eye' + s]; e.material.emissiveIntensity = places.night ? 1.4 + Math.sin(t * 1.3) * 0.3 : 0; } });
+  }
+  const places = { update: t => anim.forEach(f => f(t)), night: false };
+  return places;
 }
 
 export function nearPlace(x, z) { return PLACES.find(p => Math.hypot(x - p.x, z - p.z) < p.r) || null; }

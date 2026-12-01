@@ -1,6 +1,6 @@
 // 돈·도구·가방·망원경·관측은 서버(wallet 표)가 판정합니다 (11월 30일, 조작 방지)
 // 서버에 닿지 못하는 손님 모드에서만 같은 규칙으로 이 기기에서 계산합니다.
-import { ITEMS, TOOL, BAG, SCOPES, DAILY_BONUS, priceFactor, todayKey, saleLines, capOf, kgOf } from './economy.js';
+import { ITEMS, TOOL, BAG, SCOPES, DAILY_BONUS, FOODS, GEM_REWARD, priceFactor, todayKey, saleLines, capOf, kgOf } from './economy.js';
 
 const MSG = {
   too_fast: '방금 판 양이 너무 많아요. 조금 뒤에 다시 와 주세요',
@@ -23,7 +23,8 @@ export class Bank {
     const o = p.milestones.obs ||= {};
     for (const [k, v] of Object.entries(w.observed || {})) o[k] = { at: v.at, km: v.km };
     this.factor = +w.factor || this.factor; this.soldKg = +(w.stats?.sold_kg || 0);
-    this.bonusDay = w.bonus_day;
+    this.bonusDay = w.bonus_day; this.riddleDays = w.riddle_days | 0; this.gemDay = w.gem_day || null;
+    p.milestones.riddle_days = this.riddleDays;
   }
   async rpc(fn, args) {
     const { data, error } = await this.net.sb.rpc(fn, args || {});
@@ -66,12 +67,24 @@ export class Bank {
     let price;
     if (kind === 'tool') { if (!TOOL[key] || TOOL[key].base) throw new Error('bad'); if (inv.tools.includes(key)) throw new Error('owned'); price = TOOL[key].price; }
     else if (kind === 'bag') { const b = BAG[key]; if (!b) throw new Error('bad'); if ((p.scope_level | 0) < b.needLv) throw new Error('locked'); if (inv.bag && b.kg <= BAG[inv.bag].kg) throw new Error('owned'); price = b.price; }
+    else if (kind === 'food') { const f = FOODS.find(x => x.key === key); if (!f) throw new Error('bad'); if (!p.milestones.obs?.mars) throw new Error('locked'); price = f.price; }
     else { const s = SCOPES.find(x => x.key === key); const prev = SCOPES.find(x => x.lv === (p.scope_level | 0)); if (!s || s.later || s.lv !== (p.scope_level | 0) + 1 || !p.milestones.obs?.[prev?.key]) throw new Error('locked'); price = s.price; }
     if (money < price) throw new Error('no_money');
     p.money = money - price;
-    if (kind === 'tool') inv.tools.push(key); else if (kind === 'bag') inv.bag = key; else p.scope_level = (p.scope_level | 0) + 1;
+    if (kind === 'tool') inv.tools.push(key); else if (kind === 'bag') inv.bag = key; else if (kind === 'scope') p.scope_level = (p.scope_level | 0) + 1;
     return price;
   }
+
+  // 스핑크스 토끼 수수께끼: 정답은 서버만 압니다. 서버에 닿지 못하면 쉬어 갑니다.
+  async riddle() { if (!this.online) return null; return this.rpc('p91_riddle'); }
+  async riddleAnswer(p, answer) { const r = await this.rpc('p91_riddle_answer', { answer }); this.apply(r.wallet, p); return r; }
+  // 남쪽 마을 숨은 보석 (하루 한 번)
+  async gem(p) {
+    if (this.online) { const r = await this.rpc('p91_gem'); this.apply(r.wallet, p); return r.reward | 0; }
+    if (p.milestones.gem_day === todayKey()) return 0;
+    p.milestones.gem_day = todayKey(); p.money = (p.money | 0) + GEM_REWARD; return GEM_REWARD;
+  }
+  gemFoundToday(p) { return this.online ? this.gemDay === todayKey() : p.milestones.gem_day === todayKey(); }
 
   async observe(p, key, km) {
     if (this.online) { const r = await this.rpc('p91_observe', { item: key, km: Math.round(km) }); this.apply(r.wallet, p); return r.reward | 0; }
