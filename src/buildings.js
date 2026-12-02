@@ -7,12 +7,13 @@ export const PLACES = [
   { key: 'shop', name: '상점', sub: '도구 · 가방 · 망원경', icon: '🛒', x: 13, z: -13, r: 4.5 },
   { key: 'sphinx', name: '스핑크스 토끼', sub: '오늘의 수수께끼', icon: '🐇', x: -19, z: 4, r: 5 },
   { key: 'farm', name: '우주 농장', sub: '미노타우로스 · 우유 · 당근 주스', icon: '🐮', x: -66, z: 66, r: 4 },
+  { key: 'casino', name: '달빛 카지노', sub: '홀짝 · 슬롯머신', icon: '🎰', x: -144.6, z: 16.3, r: 3.5 },
   { key: 'tablet', name: '천문대 석판', sub: '아홉 칸과 빈칸 하나', icon: '🪨', x: -70, z: -67, r: 3.5 },
   { key: 'deck', name: '전망 언덕', sub: '하늘이 가장 넓게 보이는 곳', icon: '⛰️', x: -70, z: -89, r: 5 },
 ];
 export const SPHINX = { x: -28, z: 4 };
 // 걸어서 뚫고 지나가지 못하는 곳 [x, z, 반지름]
-export const COLLIDERS = [[-26.5, 4, 3.6], [-31, 4, 4.6], [-35.5, 4, 4.8], [-39, 4, 4.2], [-24.4, 1.6, 1.4], [-24.4, 6.4, 1.4]];   // 동쪽 마을 서쪽 끝, 착륙 광장을 바라봄 (입 = 서쪽 마을로 가는 터널)
+export const COLLIDERS = [[-26.5, 4, 3.6], [-31, 4, 4.6], [-35.5, 4, 4.8], [-39, 4, 4.2], [-24.4, 1.6, 1.4], [-24.4, 6.4, 1.4], [-146, 21, 4.4], [-149.5, 22, 3.4], [-142.5, 20, 3.4]];   // 동쪽 마을 서쪽 끝, 착륙 광장을 바라봄 (입 = 서쪽 마을로 가는 터널)
 
 const FONT = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 function boardTex(title, sub, color) {

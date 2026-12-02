@@ -1,6 +1,6 @@
 // 돈·도구·가방·망원경·관측은 서버(wallet 표)가 판정합니다 (11월 30일, 조작 방지)
 // 서버에 닿지 못하는 손님 모드에서만 같은 규칙으로 이 기기에서 계산합니다.
-import { ITEMS, TOOL, BAG, SCOPES, DAILY_BONUS, FOODS, GEM_REWARD, priceFactor, todayKey, saleLines, capOf, kgOf } from './economy.js';
+import { ITEMS, TOOL, BAG, SCOPES, DAILY_BONUS, FOODS, GEM_REWARD, CASINO, priceFactor, todayKey, saleLines, capOf, kgOf } from './economy.js';
 
 const MSG = {
   too_fast: '방금 판 양이 너무 많아요. 조금 뒤에 다시 와 주세요',
@@ -8,8 +8,9 @@ const MSG = {
   no_money: '별사탕이 모자라요',
   locked: '아직 살 수 없어요',
   owned: '이미 가지고 있어요',
+  bad_bet: `한 번에 ${CASINO.min}~${CASINO.max} 별사탕까지 걸 수 있어요`,
 };
-export const bankMessage = e => MSG[String(e?.message || e).replace(/^.*?(too_fast|too_heavy|no_money|locked|owned).*$/s, '$1')] || '처리하지 못했어요. 잠시 뒤 다시 해 주세요';
+export const bankMessage = e => MSG[String(e?.message || e).replace(/^.*?(too_fast|too_heavy|no_money|locked|owned|bad_bet).*$/s, '$1')] || '처리하지 못했어요. 잠시 뒤 다시 해 주세요';
 
 export class Bank {
   constructor(net) { this.net = net; this.online = false; this.factor = priceFactor(); this.soldKg = 0; this.busy = false; }
@@ -27,6 +28,7 @@ export class Bank {
     p.milestones.riddle_days = this.riddleDays;
     if (w.dolphin_at) p.milestones.dolphin_at = w.dolphin_at;
     if (w.ended_at) p.milestones.ended_at = w.ended_at;
+    const s = w.stats || {}; p.milestones.casino = { won: s.casino_won | 0, lost: s.casino_lost | 0, plays: s.casino_plays | 0 };
   }
   async rpc(fn, args) {
     const { data, error } = await this.net.sb.rpc(fn, args || {});
@@ -88,6 +90,23 @@ export class Bank {
   }
   gemFoundToday(p) { return this.online ? this.gemDay === todayKey() : p.milestones.gem_day === todayKey(); }
 
+  // 달빛 카지노 한 판: 운은 서버가 정함 (손님 모드에서만 이 기기에서)
+  async casino(p, game, bet, pick) {
+    if (this.online) { const r = await this.rpc('p91_casino', { game, bet, pick }); this.apply(r.wallet, p); return { pay: r.pay, result: r.result }; }
+    if (!(bet >= CASINO.min && bet <= CASINO.max)) throw new Error('bad_bet');
+    if (p.money < bet) throw new Error('no_money');
+    let pay = 0, result;
+    if (game === 'oddeven') { const n = 1 + Math.floor(Math.random() * 20); if ((n % 2 === 1) === (pick === 'odd')) pay = Math.floor(bet * CASINO.oddEven); result = { n }; }
+    else {
+      const reels = [0, 1, 2].map(() => { let r = Math.random() * 100; for (const [s, w] of CASINO.reels) { if ((r -= w) < 0) return s; } return '☄️'; });
+      const sev = reels.filter(x => x === '7').length;
+      pay = reels[0] === reels[1] && reels[1] === reels[2] ? bet * CASINO.pay3[reels[0]] : sev === 2 ? bet * CASINO.two7 : sev === 1 ? bet * CASINO.one7 : 0;
+      result = { reels };
+    }
+    p.money += pay - bet;
+    const c = p.milestones.casino ||= { won: 0, lost: 0, plays: 0 }; c.plays++; if (pay > bet) c.won += pay - bet; if (!pay) c.lost += bet;
+    return { pay, result };
+  }
   // 우주 돌고래 만나기 (해왕성 관측 뒤)
   async dolphin(p) {
     if (this.online) { const r = await this.rpc('p91_dolphin'); this.apply(r.wallet, p); return; }

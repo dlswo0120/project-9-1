@@ -52,8 +52,8 @@ export const SCOPES = [
   { lv: 5, key: 'sun', name: '태양', scope: '8.2광분 망원경', price: 1800, reward: 450, mission: '태양 필터를 끼고 흑점 세기' },
   { lv: 6, key: 'jupiter', name: '목성', scope: '33광분 망원경', price: 3500, reward: 880, mission: '갈릴레이 위성 4개 찾기' },
   { lv: 7, key: 'saturn', name: '토성', scope: '67광분 망원경', price: 5100, reward: 1280, mission: '고리 기울기 관찰' },
-  { lv: 8, key: 'uranus', name: '천왕성', scope: '2.4광시 망원경', price: 7500, reward: 1880, mission: '옆으로 누운 행성 확인' },
-  { lv: 9, key: 'neptune', name: '해왕성', scope: '4광시 망원경', price: 9600, reward: 2400, mission: '푸른 점 찾기' },
+  { lv: 8, key: 'uranus', name: '천왕성', scope: '2.4광시 망원경', price: 7000, reward: 1750, mission: '옆으로 누운 행성 확인' },
+  { lv: 9, key: 'neptune', name: '해왕성', scope: '4광시 망원경', price: 8800, reward: 2200, mission: '푸른 점 찾기' },
 ];
 // 남쪽 마을 우주 농장 음식 (화성 관측 후)
 export const FOODS = [
@@ -62,7 +62,14 @@ export const FOODS = [
 ];
 export const RIDDLE_REWARD = 200, GEM_REWARD = 500, RIDDLE_TRIES = 3;
 export const DAILY_BONUS = 100;
-export const CLEAN_GOAL_KG = 2000;   // 이만큼 팔면 청소도 100%
+export const CLEAN_GOAL_KG = 1500;   // 이만큼 팔면 청소도 100% (해왕성 즈음, 약 17시간)
+// 달빛 카지노: 평균 환급률 약 95% — 광산과 청소가 '진짜 돈 버는 법'으로 남게
+export const CASINO = {
+  min: 10, max: 300,
+  oddEven: 1.9,                                                      // 맞히면 건 돈의 1.9배 (환급 95%)
+  reels: [['7', 4], ['🪐', 10], ['⭐', 18], ['🌙', 28], ['☄️', 40]],  // 칸마다 나올 비율(합 100)
+  pay3: { '7': 200, '🪐': 50, '⭐': 20, '🌙': 8, '☄️': 5 }, two7: 10, one7: 2,   // 환급 약 94%, 당첨 약 21%
+};
 
 // 방앗간 매입가는 하루에 한 번 바뀝니다 (한국 날짜, 0.85 ~ 1.15배). 온라인이면 서버 값이 우선
 export function todayKey(d = new Date()) { const k = new Date(d.getTime() + 9 * 3600e3); return k.toISOString().slice(0, 10); }

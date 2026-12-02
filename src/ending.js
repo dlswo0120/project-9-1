@@ -119,8 +119,9 @@ export class Ending {
       ['k', '주운 쓰레기', `${S.picked.toLocaleString()}개`], ['k', '방앗간에 판 쓰레기', `${S.soldKg.toLocaleString(undefined, { maximumFractionDigits: 1 })}kg`],
       ['k', '캔 광물', `${S.mined.toLocaleString()}개`], ['k', '누워서 별을 본 시간', h(S.lie)],
       ['k', '점프', `${S.jumps.toLocaleString()}번`], ['k', '찾은 숨은 것', `${S.found} / ${S.foundMax}개`],
-      ['sp'], ['h2', '처음 본 날'],
     ];
+    if (S.casino?.plays) L.push(['sp'], ['p', `달빛 카지노에서 ${S.casino.won.toLocaleString()} 별사탕을 따고 ${S.casino.lost.toLocaleString()} 별사탕을 잃었습니다. 그래도 당신은 쓰레기 ${S.picked.toLocaleString()}개를 주웠습니다.`]);
+    L.push(['sp'], ['h2', '처음 본 날']);
     let farthest = null;
     for (const b of S.bodies) {
       if (!b.at) continue;
@@ -131,7 +132,7 @@ export class Ending {
     L.push(['sp']);
     if (farthest) L.push(['p', `당신이 ${farthest.name}${josa(farthest.name)} 본 날, 그 빛은 ${fmtLight(farthest.km / C_KMS)} 전에 출발한 빛이었습니다.`]);
     L.push(['p', '하찮은 청소가 쌓여, 결국 별 볼 일이 되었습니다.'], ['sp'], ['h', '별볼일'], ['sp'],
-      ['s', '만든 사람 · 전인재'], ['s', '함께 만든 도구 · Claude'], ['s', '지구·행성 사진 · Solar System Scope (CC BY 4.0, NASA 자료 기반)'], ['s', '천체 위치 계산 · Astronomy Engine'], ['s', '명왕성 지형 이름 · NASA 뉴허라이즌스 탐사 결과']);
+      ['s', '만든 사람 · 전인재'], ['s', 'github.com/dlswo0120'], ['s', '함께 만든 도구 · Claude'], ['s', '지구·행성 사진 · Solar System Scope (CC BY 4.0, NASA 자료 기반)'], ['s', '천체 위치 계산 · Astronomy Engine'], ['s', '명왕성 지형 이름 · NASA 뉴허라이즌스 탐사 결과']);
     return L;
   }
 

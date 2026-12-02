@@ -13,7 +13,8 @@ import { ChatLog } from './chatlog.js';
 import { TrashField } from './trash.js';
 import { buildPlaces, nearPlace, PLACES, COLLIDERS } from './buildings.js';
 import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js';
-import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD } from './economy.js';
+import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD, CASINO } from './economy.js';
+import { buildCasino } from './casino.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
 import { Mine } from './mine.js';
@@ -46,6 +47,7 @@ const skyTrash = new SkyTrash(scene, trash.glint);
 const mine = new Mine(scene);
 const south = new South(scene);
 const north = new North(scene);
+const casinoHall = buildCasino(scene);
 const ending = new Ending();
 const places = buildPlaces(scene);
 const scope = new Scope(sky);
@@ -616,6 +618,25 @@ $('fishBar').addEventListener('pointerdown', e => { e.preventDefault(); fishHit(
 
 
 
+
+// ── 달빛 카지노 ──
+async function casinoPlay(cg) {
+  if (bank.busy || casinoSpin) return;
+  const bet = casinoBet, game = cg === 'slot' ? 'slot' : 'oddeven';
+  if (progress.money < bet) { toast('🎰 별사탕이 모자라요', 2.5); return; }
+  if (bet > progress.money / 2 && casinoArm !== cg) { casinoArm = cg; renderTrade(); return; }   // 절반 넘게 걸 때는 한 번 더
+  casinoArm = null; bank.busy = true; casinoSpin = true; renderTrade();
+  const started = performance.now();
+  let spin = null;
+  if (game === 'slot') { const sy = CASINO.reels.map(r => r[0]); spin = setInterval(() => { document.querySelectorAll('.creels span').forEach(el => { el.textContent = sy[Math.floor(Math.random() * sy.length)]; }); }, 70); }
+  try {
+    const r = await bank.casino(progress, game, bet, game === 'oddeven' ? cg : null);
+    await new Promise(res => setTimeout(res, Math.max(0, 900 - (performance.now() - started))));
+    casinoLast = { game, bet, pay: r.pay, result: r.result };
+    if (game === 'slot' && r.pay >= bet * CASINO.pay3['7']) toast(`🌙✨ 잭팟! 7·7·7 — ${r.pay.toLocaleString()} 별사탕!`, 6);
+  } catch (err) { toast(`🎰 ${bankMessage(err)}`, 3); }
+  finally { clearInterval(spin); casinoSpin = false; bank.busy = false; if (tradeKey === 'casino') renderTrade(); updateHud(); save(); }
+}
 // ── 북쪽 마을 · 명왕성 엔딩 ──
 const hasAnimal = () => AVATARS.some(a => a.key !== 'astro' && avatarOwned(a.key));
 function northOpen() { return !!obs().jupiter && hasAnimal(); }
@@ -641,6 +662,7 @@ function endingStats() {
   const found = HIDDEN.filter(k => (['rabbit', 'otter', 'quokka', 'dolphin'].includes(k) ? avatarOwned(k) : !!ms[k])).length;
   return { nickname: progress.nickname || '달 청소부', play: progress.play_seconds | 0, active: progress.active_seconds | 0, lie: progress.lie_seconds | 0, jumps: progress.jumps | 0,
     picked: S.picked | 0, mined: S.mined | 0, soldKg: bank.soldKg, found, foundMax: HIDDEN.length,
+    casino: ms.casino || { won: 0, lost: 0, plays: 0 },
     bodies: BODIES.map(([k, name]) => ({ name, at: o[k]?.at, km: o[k]?.km })) };
 }
 async function startEnding() {
@@ -766,6 +788,7 @@ function takePhoto(label) {
 const todayKeyLocal = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 // ── 달토끼 방앗간 · 상점 ──
 let tradeKey = null, lastSale = null, riddleState = null, riddleMsg = '', dolphinMsg = '';
+let casinoBet = 10, casinoArm = null, casinoLast = null, casinoSpin = false;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function eatFood(k) {
   if (k === 'milk') { me.hp = Math.min(100, me.hp + 50); toast('🥛 우주 우유를 마셨어요. 체력 +50 (입가에 하얀 수염)', 3); }
@@ -824,6 +847,20 @@ function renderTrade() {
         return `<div class="tline ${own ? '' : 'off'}"><span class="ti">${a.icon}</span><span><b>${a.name}</b><br><span class="dim">${own ? '얻음' : a.quest}${prog}</span></span>${btn}</div>`; }).join('');
     if (ms.delphinus && !avatarOwned('dolphin')) h += `<button class="bigbtn" id="rhythmGo">🐬 돌고래 소리 따라 하기</button>`;
     h += '<p class="dim">남쪽 마을은 화성을 관측하면 열려요. 돌고래자리는 남쪽 마을이 열린 뒤 누워서(Z·눕기) 하늘을 보면 찾을 수 있어요.</p>';
+  } else if (tradeKey === 'casino') {
+    $('tradeT').textContent = '🎰 달빛 카지노';
+    const c = progress.milestones.casino || { won: 0, lost: 0, plays: 0 }, L = casinoLast;
+    const reels = casinoSpin ? ['❔', '❔', '❔'] : L?.game === 'slot' ? L.result.reels : ['7', '🪐', '⭐'];
+    h += `<div class="say">🦊 딜러: "어서 와요. 평균 환급률은 약 95%라 길게 보면 조금씩 잃어요. 진짜 돈은 광산과 청소에서 버는 거예요."</div>`
+      + `<div class="tsec">걸 별사탕</div><div class="cbets">${[10, 50, 100, CASINO.max].map(v => `<button data-cbet="${v}" class="${casinoBet === v ? 'on' : ''}" ${money < v ? 'disabled' : ''}>${v}</button>`).join('')}</div>`
+      + `<div class="tsec">홀짝 <span class="dim">운석 조각 1~20개, 맞히면 ${CASINO.oddEven}배</span></div>`
+      + `<div class="cbets"><button data-cg="odd" ${casinoSpin ? 'disabled' : ''}>홀</button><button data-cg="even" ${casinoSpin ? 'disabled' : ''}>짝</button>${L?.game === 'oddeven' && !casinoSpin ? `<span class="cres">☄️ ${L.result.n}개 (${L.result.n % 2 ? '홀' : '짝'})</span>` : ''}</div>`
+      + `<div class="tsec">슬롯머신 <span class="dim">7·7·7 = ${CASINO.pay3['7']}배</span></div>`
+      + `<div class="creels">${reels.map(r => `<span>${r}</span>`).join('')}</div><button class="bigbtn" data-cg="slot" ${casinoSpin ? 'disabled' : ''}>레버 당기기</button>`
+      + `<p class="dim">세 개 같음: 🪐 ${CASINO.pay3['🪐']}배 · ⭐ ${CASINO.pay3['⭐']}배 · 🌙 ${CASINO.pay3['🌙']}배 · ☄️ ${CASINO.pay3['☄️']}배 / 7 두 개 ${CASINO.two7}배 · 7 하나 ${CASINO.one7}배</p>`
+      + (casinoArm ? `<p class="warn">가진 별사탕의 절반이 넘어요. 한 번 더 누르면 겁니다.</p>` : '')
+      + (L && !casinoSpin ? `<p>${L.pay ? `🎉 ${L.pay.toLocaleString()} 별사탕을 받았어요 (건 돈 ${L.bet})` : `💨 ${L.bet} 별사탕을 잃었어요`}</p>` : '')
+      + `<p class="dim">내 기록: ${c.plays}판 · 딴 돈 ${c.won.toLocaleString()} · 잃은 돈 ${c.lost.toLocaleString()}</p>`;
   } else if (tradeKey === 'tablet') {
     $('tradeT').textContent = '🪨 천문대 석판';
     const o = obs();
@@ -903,6 +940,8 @@ $('tradeBody').addEventListener('click', async e => {
     finally { bank.busy = false; renderTrade(); updateHud(); save(); }
     return;
   }
+  if (e.target.dataset.cbet) { casinoBet = +e.target.dataset.cbet; casinoArm = null; renderTrade(); return; }
+  if (e.target.dataset.cg && !e.target.disabled) { casinoPlay(e.target.dataset.cg); return; }
   const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return;
   const [kind, key] = b.dataset.buy.split(':');
   const item = kind === 'tool' ? TOOL[key] : kind === 'bag' ? BAG[key] : kind === 'food' ? FOODS.find(x => x.key === key) : SCOPES.find(x => x.lv === +key);
@@ -1225,7 +1264,7 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
