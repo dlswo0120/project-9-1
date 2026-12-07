@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { VILLAGES } from './config.js';
 import { groundY } from './terrain.js';
 import { todayKey } from './economy.js';
+import { COLLIDERS } from './buildings.js';
 
 // 남쪽 마을: 우주 농장(미노타우로스·우주 젖소·쿼카), 매일 바뀌는 숨은 보석
 // 하늘의 수달(보물 돌)도 여기서 만듦 — 남쪽 마을이 열린 뒤(화성 관측)에만 나타남
@@ -77,9 +78,9 @@ export class South {
     const wall = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), FUR(0xa8402e)); wall.position.y = 1.5; barn.add(wall);
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 5.2, 3, 1, false), FUR(0x4a3a30)); roof.rotation.z = Math.PI / 2; roof.position.y = 3.7; roof.scale.set(1, 1, 0.9); barn.add(roof);
     const door = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.2), FUR(0xf1e9d2)); door.position.set(0, 1.1, 2.01); barn.add(door);
-    barn.rotation.y = 0.5; g.add(barn);
+    barn.rotation.y = 0.5; barn.scale.setScalar(1.5); barn.position.set(C.x + 9, groundY(C.x + 9, C.z - 11), C.z - 11); g.add(barn); COLLIDERS.push([C.x + 9, C.z - 11, 4.4]);   // 캐릭터의 약 3.5배
     // 미노타우로스
-    this.mino = minotaur(); this.mino.position.set(FARM_NPC.x, groundY(FARM_NPC.x, FARM_NPC.z), FARM_NPC.z); this.mino.rotation.y = Math.atan2(C.x - FARM_NPC.x, C.z - 20 - FARM_NPC.z); g.add(this.mino);
+    this.mino = minotaur(); this.mino.scale.setScalar(1.3); this.mino.position.set(FARM_NPC.x, groundY(FARM_NPC.x, FARM_NPC.z), FARM_NPC.z); this.mino.rotation.y = Math.atan2(C.x - FARM_NPC.x, C.z - 20 - FARM_NPC.z); g.add(this.mino);
     // 우주 젖소 셋 (살짝 떠 있음, 가끔 하늘로 떠오름)
     this.cows = [];
     for (let i = 0; i < 3; i++) { const c = cow(); const x = C.x - 4 + i * 4, z = C.z + 3 + (i % 2) * 3; c.position.set(x, groundY(x, z), z); c.rotation.y = i * 1.3; g.add(c); this.cows.push({ g: c, x, z, base: groundY(x, z), ph: i * 2, up: 0, upT: 0 }); }
@@ -99,7 +100,7 @@ export class South {
     this.gemKey = todayKey(); const r = rnd(Number(this.gemKey.replace(/-/g, '')));
     for (let k = 0; k < 20; k++) {
       const a = r() * Math.PI * 2, d = 4 + r() * 19, x = C.x + Math.cos(a) * d, z = C.z + Math.sin(a) * d;
-      if (Math.hypot(x - FARM_NPC.x, z - FARM_NPC.z) < 4 || Math.hypot(x - (C.x + 7), z - (C.z - 9)) < 4) continue;
+      if (Math.hypot(x - FARM_NPC.x, z - FARM_NPC.z) < 4 || Math.hypot(x - (C.x + 9), z - (C.z - 11)) < 6) continue;
       this.gemPos = { x, z }; break;
     }
     this.gem.position.set(this.gemPos.x, groundY(this.gemPos.x, this.gemPos.z) + 0.25, this.gemPos.z);

@@ -3,17 +3,19 @@ import { groundY } from './terrain.js';
 
 // 동쪽 마을의 달토끼 방앗간(팔기)과 상점(사기)
 export const PLACES = [
-  { key: 'mill', name: '달토끼 방앗간', sub: '쓰레기 팔기', icon: '🐰', x: -14, z: -14, r: 5 },
+  { key: 'mill', name: '달토끼 방앗간', sub: '쓰레기 팔기', icon: '🐰', x: -14, z: -14, r: 5.5 },
   { key: 'shop', name: '상점', sub: '도구 · 가방 · 망원경', icon: '🛒', x: 13, z: -13, r: 4.5 },
-  { key: 'sphinx', name: '스핑크스 토끼', sub: '오늘의 수수께끼', icon: '🐇', x: -19, z: 4, r: 5 },
+  { key: 'sphinx', name: '스핑크스 토끼', sub: '오늘의 수수께끼', icon: '🐇', x: -13.5, z: 4, r: 5 },
   { key: 'farm', name: '우주 농장', sub: '미노타우로스 · 우유 · 당근 주스', icon: '🐮', x: -66, z: 66, r: 4 },
-  { key: 'casino', name: '달빛 카지노', sub: '홀짝 · 슬롯머신', icon: '🎰', x: -144.6, z: 16.3, r: 3.5 },
+  { key: 'casino', name: '달빛 카지노', sub: '홀짝 · 슬롯머신', icon: '🎰', x: -144.1, z: 14.3, r: 3.5 },
   { key: 'tablet', name: '천문대 석판', sub: '아홉 칸과 빈칸 하나', icon: '🪨', x: -70, z: -67, r: 3.5 },
   { key: 'deck', name: '전망 언덕', sub: '하늘이 가장 넓게 보이는 곳', icon: '⛰️', x: -70, z: -89, r: 5 },
 ];
 export const SPHINX = { x: -28, z: 4 };
 // 걸어서 뚫고 지나가지 못하는 곳 [x, z, 반지름]
-export const COLLIDERS = [[-26.5, 4, 3.6], [-31, 4, 4.6], [-35.5, 4, 4.8], [-39, 4, 4.2], [-24.4, 1.6, 1.4], [-24.4, 6.4, 1.4], [-146, 21, 4.4], [-149.5, 22, 3.4], [-142.5, 20, 3.4]];   // 동쪽 마을 서쪽 끝, 착륙 광장을 바라봄 (입 = 서쪽 마을로 가는 터널)
+export const COLLIDERS = [[-25.3, 4.0, 6.48], [-33.4, 4.0, 8.28], [-41.5, 4.0, 8.64], [-47.8, 4.0, 7.56], [-21.52, -0.32, 2.52], [-21.52, 8.32, 2.52]];   // 스핑크스 토끼(1.8배). 방앗간·상점·카지노·천문대·헛간은 addCollider로 추가
+// 건물 묶음 기준 (lx, lz) 자리에 반지름 r 충돌 원 추가 (묶음의 위치·회전 반영)
+export function addCollider(g, lx, lz, r) { const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y); COLLIDERS.push([g.position.x + lx * c + lz * s, g.position.z - lx * s + lz * c, r]); }   // 동쪽 마을 서쪽 끝, 착륙 광장을 바라봄 (입 = 서쪽 마을로 가는 터널)
 
 const FONT = 'system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 function boardTex(title, sub, color) {
@@ -54,14 +56,17 @@ export function buildPlaces(scene) {
   {
     const p = PLACES[0], g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z), p.z);
     g.rotation.y = Math.atan2(0 - p.x, 4 - p.z);               // 처음 서는 자리 쪽을 봄
-    const hut = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0xd9cdb6, roughness: 0.95 })); hut.position.set(0, 1.2, -1.6); g.add(hut);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.6, 14), new THREE.MeshStandardMaterial({ color: 0x9a5a3a, roughness: 0.8 })); roof.position.set(0, 3.2, -1.6); g.add(roof);
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), new THREE.MeshStandardMaterial({ color: 0x3b2c20 })); door.position.set(0, 0.75, 0.62); g.add(door);
+    const shell = new THREE.Group(); shell.scale.setScalar(2.5); shell.position.z = -3.6; g.add(shell);   // 집은 크게, 떡 찧는 자리는 캐릭터 높이 그대로
+    const hut = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0xd9cdb6, roughness: 0.95 })); hut.position.set(0, 1.2, -1.6); shell.add(hut);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.6, 14), new THREE.MeshStandardMaterial({ color: 0x9a5a3a, roughness: 0.8 })); roof.position.set(0, 3.2, -1.6); shell.add(roof);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), new THREE.MeshStandardMaterial({ color: 0x3b2c20 })); door.position.set(0, 0.75, 0.62); shell.add(door);
     const mortar = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.8, 16), stone); mortar.position.set(0, 0.4, 2.0); g.add(mortar);
     const rice = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 8).scale(1, 0.35, 1), new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 1 })); rice.position.set(0, 0.8, 2.0); g.add(rice);
     const r1 = rabbit(0xf2efe9), r2 = rabbit(0xe8ddd0);
-    r1.position.set(-1.25, 0, 2.0); r1.rotation.y = Math.PI / 2; r2.position.set(1.25, 0, 2.0); r2.rotation.y = -Math.PI / 2; g.add(r1, r2);
-    const sign = board(p.name, p.sub, '#ffd27a', 3.2); sign.position.set(0, 2.55, 0.66); g.add(sign);
+    r1.scale.setScalar(1.4); r2.scale.setScalar(1.4);
+    r1.position.set(-1.55, 0, 2.0); r1.rotation.y = Math.PI / 2; r2.position.set(1.55, 0, 2.0); r2.rotation.y = -Math.PI / 2; g.add(r1, r2);
+    const sign = board(p.name, p.sub, '#ffd27a', 3.2); sign.position.set(0, 2.55, 0.66); shell.add(sign);
+    addCollider(g, 0, -7.6, 5.8);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
     // 번갈아 떡 찧기 (꼼꼼한 토끼는 박자대로, 대충 토끼는 가끔 늦음)
@@ -72,14 +77,15 @@ export function buildPlaces(scene) {
     const p = PLACES[1], g = new THREE.Group(); g.position.set(p.x, groundY(p.x, p.z), p.z);
     g.rotation.y = Math.atan2(0 - p.x, 4 - p.z);
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 0.9), wood); counter.position.set(0, 0.5, 0); g.add(counter);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 0.2), new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.7, metalness: 0.3 })); back.position.set(0, 1.3, -1.2); g.add(back);
-    for (const s of [-1, 1]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), wood); pole.position.set(s * 1.6, 1.4, 0.4); g.add(pole); }
+    const shell = new THREE.Group(); shell.scale.setScalar(2.2); shell.position.z = -0.9; g.add(shell);   // 가게 틀은 크게, 계산대는 캐릭터 높이 그대로
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 0.2), new THREE.MeshStandardMaterial({ color: 0x55606e, roughness: 0.7, metalness: 0.3 })); back.position.set(0, 1.3, -1.2); shell.add(back);
+    for (const s of [-1, 1]) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8), wood); pole.position.set(s * 1.6, 1.4, 0.4); shell.add(pole); }
     // 줄무늬 차양
     const stripes = document.createElement('canvas'); stripes.width = 256; stripes.height = 16; const sg = stripes.getContext('2d');
     for (let i = 0; i < 8; i++) { sg.fillStyle = i % 2 ? '#f4f0e6' : '#3d7fd9'; sg.fillRect(i * 32, 0, 32, 16); }
     const stTex = new THREE.CanvasTexture(stripes); stTex.colorSpace = THREE.SRGBColorSpace;
     const awning = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.7), new THREE.MeshStandardMaterial({ map: stTex, side: THREE.DoubleSide, roughness: 0.8 }));
-    awning.position.set(0, 2.75, -0.35); awning.rotation.x = -Math.PI / 2 + 0.35; g.add(awning);
+    awning.position.set(0, 2.75, -0.35); awning.rotation.x = -Math.PI / 2 + 0.35; shell.add(awning);
     // 진열: 쓰레받기, 청소기, 망원경
     const tele = new THREE.Group(); tele.position.set(0.9, 1.0, -0.1);
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0xe8e8ea, metalness: 0.5, roughness: 0.3 })); tube.rotation.z = 0.9; tube.position.y = 0.45; tele.add(tube);
@@ -87,14 +93,15 @@ export function buildPlaces(scene) {
     g.add(tele);
     const vac = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0x7a5cff, roughness: 0.4 })); vac.position.set(-0.2, 1.25, -0.1); g.add(vac);
     const pan = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.3), new THREE.MeshStandardMaterial({ color: 0xffb347 })); pan.position.set(-1.0, 1.04, 0); g.add(pan);
-    const sign = board(p.name, p.sub, '#9fd3ff', 2.6); sign.position.set(0, 2.05, -1.08); g.add(sign);
+    const sign = board(p.name, p.sub, '#9fd3ff', 2.6); sign.position.set(0, 2.05, -1.08); shell.add(sign);
+    for (const lx of [-1.6, 0, 1.6]) addCollider(g, lx, -1.7, 1.5);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
     anim.push(t => { tele.rotation.y = Math.sin(t * 0.4) * 0.6; });
   }
   // ── 스핑크스 토끼 (거대한 바위 토끼, 스핑크스 자세로 엎드려 입을 벌림) ──
   {
-    const g = new THREE.Group(); g.position.set(SPHINX.x, groundY(SPHINX.x, SPHINX.z) - 0.3, SPHINX.z); g.rotation.y = Math.PI / 2;   // 얼굴이 +x(광장) 쪽
+    const g = new THREE.Group(); g.position.set(SPHINX.x, groundY(SPHINX.x, SPHINX.z) - 0.3, SPHINX.z); g.rotation.y = Math.PI / 2; g.scale.setScalar(1.8);   // 얼굴이 +x(광장) 쪽, 캐릭터의 약 10배
     const rock = new THREE.MeshStandardMaterial({ color: 0xb4ab9c, roughness: 0.95, flatShading: true });
     const dark = new THREE.MeshStandardMaterial({ color: 0x0c0b0a, roughness: 1 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(4.2, 18, 12), rock); body.scale.set(1.15, 0.85, 2.0); body.position.set(0, 3.0, -5.5); g.add(body);

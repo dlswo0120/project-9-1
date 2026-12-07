@@ -15,6 +15,7 @@ import { buildPlaces, nearPlace, PLACES, COLLIDERS } from './buildings.js';
 import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js';
 import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD, CASINO } from './economy.js';
 import { buildCasino } from './casino.js';
+import { Constellations } from './constellations.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
 import { Mine } from './mine.js';
@@ -48,6 +49,7 @@ const mine = new Mine(scene);
 const south = new South(scene);
 const north = new North(scene);
 const casinoHall = buildCasino(scene);
+const constellations = new Constellations(sky.root);
 const ending = new Ending();
 const places = buildPlaces(scene);
 const scope = new Scope(sky);
@@ -268,7 +270,8 @@ function updateHud() {
   $('bTool').textContent = tl ? tl.icon : '✋';
   $('quest').style.top = Math.round($('status').getBoundingClientRect().bottom + 8) + 'px';   // 상태창 바로 아래
   $('stClean').textContent = `🌙 ${(cleanRatio() * 100).toFixed(1)}% · ${bank.soldKg.toFixed(1)}kg`;
-  updateQuest();
+  updateQuest(); $('quest').classList.toggle('tutoHide', !!tuto);
+  $('tuto').style.top = innerWidth <= 700 ? $('quest').style.top : '';   // 휴대폰: 상태창 바로 아래
 }
 function updateHp(dt) {
   const juice = performance.now() < (me.juiceUntil || 0) ? 0.5 : 1;   // 당근 주스: 달리기 체력 절반만
@@ -312,8 +315,8 @@ async function start() {
   myTag.querySelector('.nm').textContent = nick;
   updateHud(); toast('달에 내렸습니다. 정면 위를 보세요, 지구가 있습니다', 5);
   net.saveProgress(progress);
-  if (!progress.milestones.guide_seen) { openGuide(0); progress.milestones.guide_seen = new Date().toISOString(); progress.milestones.guide_v2 = progress.milestones.guide_seen; }
-  else if (!progress.milestones.guide_v2) { openGuide(2); progress.milestones.guide_v2 = new Date().toISOString(); }
+  if (!progress.milestones.guide_seen) { progress.milestones.guide_seen = new Date().toISOString(); progress.milestones.guide_v2 = progress.milestones.guide_seen; startTuto(); }
+  else if (!progress.milestones.tuto_hint) { progress.milestones.tuto_hint = 1; setTimeout(() => toast('🎓 새로 생겼어요: 메뉴 → 튜토리얼 · 📘 설명서(H)', 6), 6000); }
   progress.milestones.guide_v3 ||= new Date().toISOString();
   bank.daily(progress).then(b => { if (b) { toast(`☀️ 오늘 첫 방문 보너스 +${b} 별사탕`, 4); updateHud(); save(); } }).catch(() => {});
   await connect();
@@ -357,13 +360,17 @@ try { if (!localStorage.getItem('p91_story_seen')) openStory(); } catch { openSt
 
 // ---------- 안내(튜토리얼) ----------
 const GUIDE = [
-  { t: '어서 와요, 달 청소부', b: `오래전부터 사람들이 버린 위성 조각과 볼트가 달에 쌓였습니다.<br>쓰레기를 주워 팔고, 그 돈으로 망원경을 하나씩 바꾸며 <b>지구부터 해왕성까지</b> 차례로 바라보는 게임입니다.<br><br><span class="dim">지금 열려 있는 것: 쓰레기 줍기 · 달토끼 방앗간 · 상점 · 망원경 1~3단계(지구·금성·화성) · 낚싯대 · 서쪽 광산</span>` },
-  { t: '움직이기', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
-  { t: '줍고 팔기', b: `달에 <b>반짝이는 더미</b>가 쓰레기입니다. 지도에는 노란 점으로 보입니다.<br>다가가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르면 손에 든 도구로 줍습니다.<br>· 🧹 <b>쓰레받기</b>(기본): 주변 작은 조각을 한 번에 쓸어 담기<br>· ✋ <b>맨손</b>: 하나씩 줍기 · 🌀 <b>청소기</b>(상점): 누르고 있으면 빨아들이기<br>도구는 ${isTouch ? '<b>도구</b> 버튼' : '<b>Q</b>'}로 바꿉니다.<br><br>주머니(3kg)가 차면 <b>🐰 달토끼 방앗간</b>에 가서 별사탕으로 바꾸세요. 매입가는 하루에 한 번 바뀝니다. 많이 팔수록 <b>달 청소도</b>가 올라갑니다.` },
-  { t: '낚시와 광산', b: `🎣 <b>낚싯대</b>(상점 1,500): 하늘에 떠다니는 위성 쓰레기 아래에서 ${isTouch ? '<b>낚기</b>' : '<b>E</b>'}로 줄을 던집니다. 움직이는 표시가 <b>초록 칸</b>에 오면 다시 누르세요. 두 번 맞추면 낚고, 세 번 놓치면 날아갑니다.<br><br>⛏️ <b>곡괭이</b>(상점 2,500): <b>서쪽 마을 우주 광산</b>의 빛나는 광맥을 여러 번 내려쳐 광물을 캡니다. 결정 색깔로 광물을 알 수 있어요(하늘색이 가장 귀한 헬륨-3).<br>서쪽 마을은 <b>청소기와 곡괭이</b>가 있어야 들어갈 수 있습니다.<br><br>🎒 무거운 것을 많이 담으려면 <b>가방</b>이 필요합니다. 큰 가방은 망원경 단계가 오를 때 열립니다.` },
-  { t: '망원경으로 보기', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
-  { t: '쉬면서 바라보기', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
-  { t: '함께하기', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 같은 구역 모두의 기록창에 남고, 가까운 사람에게는 말풍선으로도 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
+  { t: '어서 와요, 달 청소부', i: '🌙', b: `오래전부터 사람들이 버린 위성 조각과 볼트가 달에 쌓였습니다.<br>쓰레기를 주워 팔고, 그 돈으로 망원경을 하나씩 바꾸며 <b>지구부터 해왕성까지</b> 차례로 바라보는 게임입니다.<br><br><span class="dim">지금 열려 있는 것: 쓰레기 줍기 · 달토끼 방앗간 · 상점 · 망원경 1~3단계(지구·금성·화성) · 낚싯대 · 서쪽 광산</span>` },
+  { t: '움직이기', i: '🕹', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
+  { t: '줍고 팔기', i: '🧹', b: `달에 <b>반짝이는 더미</b>가 쓰레기입니다. 지도에는 노란 점으로 보입니다.<br>다가가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르면 손에 든 도구로 줍습니다.<br>· 🧹 <b>쓰레받기</b>(기본): 주변 작은 조각을 한 번에 쓸어 담기<br>· ✋ <b>맨손</b>: 하나씩 줍기 · 🌀 <b>청소기</b>(상점): 누르고 있으면 빨아들이기<br>도구는 ${isTouch ? '<b>도구</b> 버튼' : '<b>Q</b>'}로 바꿉니다.<br><br>주머니(3kg)가 차면 <b>🐰 달토끼 방앗간</b>에 가서 별사탕으로 바꾸세요. 매입가는 하루에 한 번 바뀝니다. 많이 팔수록 <b>달 청소도</b>가 올라갑니다.` },
+  { t: '낚시와 광산', i: '🎣', b: `🎣 <b>낚싯대</b>(상점 1,500): 하늘에 떠다니는 위성 쓰레기 아래에서 ${isTouch ? '<b>낚기</b>' : '<b>E</b>'}로 줄을 던집니다. 움직이는 표시가 <b>초록 칸</b>에 오면 다시 누르세요. 두 번 맞추면 낚고, 세 번 놓치면 날아갑니다.<br><br>⛏️ <b>곡괭이</b>(상점 2,500): <b>서쪽 마을 우주 광산</b>의 빛나는 광맥을 여러 번 내려쳐 광물을 캡니다. 결정 색깔로 광물을 알 수 있어요(하늘색이 가장 귀한 헬륨-3).<br>서쪽 마을은 <b>청소기와 곡괭이</b>가 있어야 들어갈 수 있습니다.<br><br>🎒 무거운 것을 많이 담으려면 <b>가방</b>이 필요합니다. 큰 가방은 망원경 단계가 오를 때 열립니다.` },
+  { t: '망원경으로 보기', i: '🔭', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
+  { t: '쉬면서 바라보기', i: '🛌', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
+  { t: '마을 안내', i: '🏘', b: `달에는 네 마을이 있습니다. 모두 걸어서 가 볼 수 있지만, 들어가려면 조건이 필요한 곳도 있어요. 지도(${isTouch ? '지도 버튼' : 'M'})에 위치와 조건이 나옵니다.<br><br>🐰 <b>동쪽 마을</b>(시작): 달토끼 방앗간 · 상점 · 스핑크스 토끼<br>⛏️ <b>서쪽 마을</b>: 우주 광산 · 달빛 카지노 — <b>청소기와 곡괭이</b>가 있으면 열림<br>🐮 <b>남쪽 마을</b>: 우주 농장 · 숨은 보석 · 쿼카 — <b>화성 관측</b>을 마치면 열림<br>🔭 <b>북쪽 마을</b>: 천문대 석판 · 위성 무덤 · 전망 언덕 — <b>목성 관측 + 동물 모습 하나</b>로 열림<br><br><span class="dim">스핑크스 토끼의 입 속 터널은 서쪽 광산으로 바로 이어집니다(광산이 열린 뒤).</span>` },
+  { t: '숨은 것과 동물 모습', i: '🐾', b: `🐇 <b>스핑크스 토끼 수수께끼</b>: 하루 한 문제, 기회 3번. 맞히면 +200 별사탕<br>💎 <b>숨은 보석</b>: 남쪽 마을 어딘가, 매일 자리가 바뀝니다. 가까이 가야 보여요. +500<br>🥛 <b>농장 음식</b>: 우유(체력 +50), 당근 주스(5분 동안 달릴 때 체력 절반)<br><br><b>동물 모습</b>(메뉴 → 🐾 내 모습)<br>🐰 토끼: 수수께끼를 누적 7일 맞히기<br>🦦 수달: 하늘을 떠다니는 수달의 보물 돌을 낚싯대로 낚아 10번 돌려주기<br>🐹 쿼카: 농장 쿼카 옆에서 다른 사람 2~4명과 단체 사진<br>🐬 돌고래: 누워서 돌고래자리를 찾고, 돌고래 소리를 따라 하기` },
+  { t: '달빛 카지노', i: '🎰', b: `서쪽 마을 광산 옆에 있습니다. 한 판에 10~300 별사탕을 걸 수 있어요.<br><br>⚫⚪ <b>홀짝</b>: 운석 조각 1~20개, 홀일까 짝일까? 맞히면 1.9배<br>🎰 <b>슬롯머신</b>: 7·7·7이면 200배. 7 하나만 나와도 2배<br><br>평균 환급률은 약 95%라서 <b>오래 할수록 조금씩 잃습니다</b>. 운은 서버가 정해서 누구도 조작할 수 없어요. 별사탕을 버는 진짜 방법은 청소와 광산입니다.` },
+  { t: '하늘의 별자리', i: '✨', b: `밤하늘에 실제 별 위치로 그린 별자리가 하나씩 떠올랐다가 천천히 사라집니다.<br>오리온 · 북두칠성 · 카시오페이아 · 백조 · 거문고 · 사자 · 전갈 · 남십자자리가 차례로 나와요.<br><br>${isTouch ? '<b>눕기</b> 뒤 <b>하늘 보기</b>' : '<b>Z</b>로 누운 뒤 <b>V</b>'}를 누르면 하늘을 넓게 볼 수 있습니다. 달에는 공기가 없어서 낮에도 별이 보여요.<br><span class="dim">숨겨진 별자리도 하나 있다는 소문이 있습니다.</span>` },
+  { t: '함께하기', i: '💬', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 같은 구역 모두의 기록창에 남고, 가까운 사람에게는 말풍선으로도 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
 ];
 let guidePage = 0;
 function openGuide(i) { guidePage = i; keys.clear(); renderGuide(); $('guide').classList.remove('hidden'); }
@@ -371,13 +378,15 @@ function closeGuide() { $('guide').classList.add('hidden'); }
 function renderGuide() {
   const g = GUIDE[guidePage];
   $('guideT').textContent = g.t; $('guideB').innerHTML = g.b;
-  $('guideDots').innerHTML = GUIDE.map((_, i) => `<i class="${i === guidePage ? 'on' : ''}"></i>`).join('');
+  $('guideDots').innerHTML = GUIDE.map((g, i) => `<button data-gp="${i}" class="${i === guidePage ? 'on' : ''}">${g.i} ${g.t}</button>`).join('');
+  $('guideDots').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   $('guidePrev').style.visibility = guidePage ? 'visible' : 'hidden';
-  $('guideNext').textContent = guidePage === GUIDE.length - 1 ? '시작하기' : '다음';
+  $('guideNext').textContent = guidePage === GUIDE.length - 1 ? '닫기' : '다음';
 }
 $('guidePrev').onclick = () => { if (guidePage > 0) { guidePage--; renderGuide(); } };
 $('guideNext').onclick = () => { if (guidePage < GUIDE.length - 1) { guidePage++; renderGuide(); } else closeGuide(); };
 $('guideSkip').onclick = closeGuide;
+$('guideDots').onclick = e => { const b = e.target.closest('[data-gp]'); if (b) { guidePage = +b.dataset.gp; renderGuide(); } };
 $('helpBtn').onclick = () => openGuide(0);
 
 // ---------- 떠나기 / 다시 내리기 ----------
@@ -618,6 +627,57 @@ $('fishBar').addEventListener('pointerdown', e => { e.preventDefault(); fishHit(
 
 
 
+
+// ── 튜토리얼: 직접 해 보면서 하나씩 ──
+const TUTO = [
+  { t: '걸어 보기', d: () => isTouch ? '왼쪽 <b>조이스틱</b>을 밀어 몇 걸음 걸어 보세요.' : '<b>W A S D</b>(또는 방향키)로 몇 걸음 걸어 보세요.', start: () => ({ x: me.pos.x, z: me.pos.z }), done: b => Math.hypot(me.pos.x - b.x, me.pos.z - b.z) > 6 },
+  { t: '점프', d: () => `${isTouch ? '<b>점프</b> 버튼' : '<b>Space</b>'}를 눌러 보세요. 달은 중력이 약해서 높이 떠올라요.`, start: () => progress.jumps | 0, done: b => (progress.jumps | 0) > b },
+  { t: '둘러보기', d: () => isTouch ? '화면 오른쪽을 <b>드래그</b>해서 주위를 둘러보세요.' : '<b>마우스를 드래그</b>해서 주위를 둘러보세요.', start: () => ({ y: cam.yaw, sum: 0 }), done: b => { b.sum += Math.abs(cam.yaw - b.y); b.y = cam.yaw; return b.sum > 1.2; } },
+  { t: '쓰레기 줍기', d: () => `빛기둥이 가리키는 <b>반짝이는 더미</b>로 가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르세요.`, start: () => st().picked | 0, done: b => (st().picked | 0) > b, target: () => { const it = trash.nearest(me.pos, 200); return it && { x: it.x, z: it.z }; } },
+  { t: '방앗간에 팔기', d: () => `주운 쓰레기를 <b>🐰 달토끼 방앗간</b>에 가져가 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}로 열고 <b>팔기</b>를 누르세요. 별사탕으로 바꿔 줘요.`, start: () => st().sold | 0, done: b => (st().sold | 0) > b, target: () => PLACES.find(p => p.key === 'mill') },
+  { t: '상점 구경', d: () => '<b>🛒 상점</b>에 가 보세요. 도구·가방·다음 망원경을 여기서 삽니다.', start: () => 0, done: () => tradeKey === 'shop' && isOpen('trade'), target: () => PLACES.find(p => p.key === 'shop') },
+  { t: '망원경 열기', d: () => `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}을 눌러 망원경으로 <b>지구</b>를 보세요. 행성마다 작은 관측 미션이 있어요.`, start: () => 0, done: () => scope.active },
+  { t: '누워서 하늘 보기', d: () => isTouch ? '<b>눕기</b>를 누른 뒤 <b>하늘 보기</b>를 눌러 보세요. 별자리가 떠올랐다 사라져요.' : '<b>Z</b>로 누운 뒤 <b>V</b>를 눌러 하늘을 보세요. 별자리가 떠올랐다 사라져요.', start: () => 0, done: () => me.mode === 'lie' && !!me.view },
+  { t: '지도 보기', d: () => `${isTouch ? '<b>지도</b> 버튼' : '<b>M</b>'}으로 큰 지도를 열어 보세요. 네 마을과 들어가는 조건이 나와요.`, start: () => 0, done: () => isOpen('mapFull') },
+];
+let tuto = null;
+const beacon = (() => {
+  const g = new THREE.Group();
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 30, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  col.position.y = 15; g.add(col);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.4, 32), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring); g.userData.ring = ring;
+  g.visible = false; scene.add(g); return g;
+})();
+function startTuto(i = 0) {
+  closeGuide(); tuto = { i, base: TUTO[i].start(), doneT: 0 };
+  $('tuto').classList.remove('hidden'); renderTuto(); updateHud();
+}
+function endTuto(finished) {
+  tuto = null; beacon.visible = false; $('tuto').classList.add('hidden'); updateHud();
+  if (finished) { progress.milestones.tuto_done = new Date().toISOString(); save(); toast('🎓 튜토리얼 끝! 궁금한 건 📘 설명서(메뉴 또는 H)에 모두 있어요', 6); }
+}
+function renderTuto() {
+  const s = TUTO[tuto.i];
+  $('tutoN').textContent = `튜토리얼 ${tuto.i + 1} / ${TUTO.length}`;
+  $('tutoT').textContent = (tuto.doneT ? '✔ ' : '') + s.t; $('tutoD').innerHTML = s.d();
+  $('tutoBar').style.width = `${(tuto.i + (tuto.doneT ? 1 : 0)) / TUTO.length * 100}%`;
+  $('tuto').classList.toggle('ok', !!tuto.doneT);
+}
+function updateTuto(dt, t) {
+  if (!tuto || !progress) return;
+  const s = TUTO[tuto.i];
+  if (!tuto.doneT && s.done(tuto.base)) { tuto.doneT = 1.3; renderTuto(); }
+  else if (tuto.doneT) {
+    tuto.doneT -= dt;
+    if (tuto.doneT <= 0) { if (tuto.i + 1 >= TUTO.length) { endTuto(true); return; } tuto = { i: tuto.i + 1, base: TUTO[tuto.i + 1].start(), doneT: 0 }; renderTuto(); }
+  }
+  const tg = !tuto.doneT && s.target?.();
+  beacon.visible = !!tg;
+  if (tg) { const d = Math.hypot(tg.x - me.pos.x, tg.z - me.pos.z); beacon.children[0].material.opacity = 0.28 * Math.min(1, Math.max(0, (d - 4) / 8)); beacon.position.set(tg.x, groundY(tg.x, tg.z), tg.z); beacon.userData.ring.scale.setScalar(1 + (t * 0.8 % 1) * 0.6); beacon.userData.ring.material.opacity = 0.7 * (1 - t * 0.8 % 1); }
+}
+$('tutoSkip').onclick = () => endTuto(false);
+$('tutoBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress) startTuto(0); };
 
 // ── 달빛 카지노 ──
 async function casinoPlay(cg) {
@@ -1264,7 +1324,7 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); updateTuto(dt, t); constellations.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);

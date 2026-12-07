@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VILLAGES } from './config.js';
 import { groundY } from './terrain.js';
-import { board } from './buildings.js';
+import { board, COLLIDERS } from './buildings.js';
 
 // 북쪽 마을: 작은 천문대와 석판, 전망 언덕(우주 돌고래), 위성 무덤
 export const NORTH = VILLAGES.find(v => v.key === 'north');
@@ -78,7 +78,8 @@ export class North {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), MAT(0xe8e8ec, 0.3, 0.6)); dome.position.y = 3; obs.add(dome);
     const slit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.9, 3.05), MAT(0x1a1d26)); slit.position.set(0, 4.3, 0); slit.rotation.x = 0.35; obs.add(slit);
     const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2), MAT(0x3a3f55)); door.position.set(0, 1, 3.21); obs.add(door);
-    obs.rotation.y = -0.4; g.add(obs); this.dome = dome;
+    obs.rotation.y = -0.4; obs.scale.setScalar(1.5); g.add(obs); this.dome = dome;   // 캐릭터의 약 5배
+    COLLIDERS.push([C.x + 7, C.z - 3, 4.9]);
     // 석판: 행성 9칸 + 빈칸 1
     const tab = new THREE.Group(); tab.position.set(TABLET.x, Y(TABLET.x, TABLET.z), TABLET.z);
     const slab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 0.4), MAT(0x7a7d86, 0.95)); slab.position.y = 1.4; tab.add(slab);
@@ -88,7 +89,7 @@ export class North {
       const m = new THREE.Mesh(new THREE.CircleGeometry(i === 9 ? 0.26 : 0.18, 20), new THREE.MeshBasicMaterial({ color: 0x2a2d36 }));
       m.position.set(-1.8 + i * 0.4, 1.5 + (i === 9 ? 0 : Math.sin(i * 0.9) * 0.25), 0.21); tab.add(m); this.slots.push(m);
     }
-    g.add(tab);   // 앞면이 마을 입구 쪽(남쪽, +z)을 봄
+    tab.scale.setScalar(1.5); g.add(tab);   // 앞면이 마을 입구 쪽(남쪽, +z)을 봄
     // 전망 언덕: 낮은 돌 전망대
     const deck = new THREE.Group(); deck.position.set(DECK.x, Y(DECK.x, DECK.z), DECK.z);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 5.2, 0.35, 28), MAT(0x9a9ca4, 0.95)); pad.position.y = 0.17; deck.add(pad);
