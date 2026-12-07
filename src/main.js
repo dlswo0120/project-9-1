@@ -1270,12 +1270,22 @@ function updateCamera(dt) {
     camera.lookAt(aim);
     return;
   }
-  const off = new THREE.Vector3(-Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch)).multiplyScalar(cam.dist);
+  // 큰 건물 근처: 카메라를 낮추고 조금 뒤로 빼서 올려다보게 (건물이 웅장해 보이도록)
+  let near = 0;
+  for (const [lx, lz, r] of LANDMARKS) { const d = Math.hypot(me.pos.x - lx, me.pos.z - lz); near = Math.max(near, THREE.MathUtils.clamp((r - d) / (r * 0.5), 0, 1)); }
+  landmarkK += (near - landmarkK) * Math.min(1, dt * 1.5);
+  // 카메라를 캐릭터에서 더 멀리 빼고 화각을 좁히면, 캐릭터 크기는 그대로인 채 건물이 상대적으로 커 보임
+  const pitch = cam.pitch * (1 - 0.6 * landmarkK), dist = cam.dist * (1 + 0.7 * landmarkK);
+  const fov = 60 - 18 * landmarkK; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  const off = new THREE.Vector3(-Math.sin(cam.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(cam.yaw) * Math.cos(pitch)).multiplyScalar(dist);
   const want = head.clone().add(off);
   const gy = groundY(want.x, want.z) + 0.4; if (want.y < gy) want.y = gy;
   camera.position.lerp(want, Math.min(1, dt * 6));
-  camera.lookAt(head.clone().setY(head.y + 1.6));
+  camera.lookAt(head.clone().setY(head.y + 1.6 + 0.5 * landmarkK));
 }
+// [x, z, 효과 반경] 방앗간·상점·스핑크스·카지노·천문대·헛간
+const LANDMARKS = [[-19, -20.5, 30], [13, -14, 20], [-35, 4, 34], [-146, 21, 26], [-63, -75, 24], [-61, 61, 20]];
+let landmarkK = 0;
 
 function sendState(dt) {
   if (!net.online) return;
