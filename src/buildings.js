@@ -67,6 +67,28 @@ export function buildPlaces(scene) {
     r1.position.set(-1.55, 0, 2.0); r1.rotation.y = Math.PI / 2; r2.position.set(1.55, 0, 2.0); r2.rotation.y = -Math.PI / 2; g.add(r1, r2);
     const sign = board(p.name, p.sub, '#ffd27a', 3.2); sign.position.set(0, 2.55, 0.66); shell.add(sign);
     addCollider(g, 0, -7.6, 5.8);
+    {   // 디테일: 돌 받침, 나무 띠, 둥근 창, 문틀, 지붕 테두리와 꼭대기 떡, 등불, 쌀가마
+      const beam = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.85 }), glass = new THREE.MeshStandardMaterial({ color: 0xffd99a, emissive: 0xffb84d, emissiveIntensity: 0.6, roughness: 0.4 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.6, 0.3, 14), stone); base.position.set(0, 0.15, -1.6); shell.add(base);
+      for (const y of [0.95, 2.3]) { const band = new THREE.Mesh(new THREE.TorusGeometry(2.27 - y * 0.04, 0.06, 6, 28), beam); band.rotation.x = Math.PI / 2; band.position.set(0, y, -1.6); shell.add(band); }
+      for (let i = 0; i < 7; i++) { const a = -1.2 + i * 0.4; if (Math.abs(a) < 0.3) continue; const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.3, 0.08), beam); post.position.set(Math.sin(a) * 2.3, 1.2, -1.6 + Math.cos(a) * 2.3); post.rotation.y = a; shell.add(post); }
+      for (const s of [-1, 1]) {
+        const a = s * 0.75, wx = Math.sin(a) * 2.27, wz = -1.6 + Math.cos(a) * 2.27;
+        const win = new THREE.Mesh(new THREE.CircleGeometry(0.32, 20), glass); win.position.set(wx, 1.55, wz); win.rotation.y = a; shell.add(win);
+        const fr = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 6, 20), beam); fr.position.set(wx, 1.55, wz); fr.rotation.y = a; shell.add(fr);
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.03), beam); cross.position.set(wx, 1.55, wz + 0.01); cross.rotation.y = a; shell.add(cross);
+      }
+      for (const [w, h, x, y] of [[0.12, 1.65, -0.5, 0.82], [0.12, 1.65, 0.5, 0.82], [1.12, 0.12, 0, 1.6]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), beam); f.position.set(x, y, 0.66); shell.add(f); }
+      const eave = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.07, 6, 30), beam); eave.rotation.x = Math.PI / 2; eave.position.set(0, 2.42, -1.6); shell.add(eave);
+      const mochi = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf6f0e4, roughness: 0.9 })); mochi.scale.y = 0.75; mochi.position.set(0, 4.05, -1.6); shell.add(mochi);
+      for (const s of [-1, 1]) {   // 절구 옆 등불 (캐릭터 높이)
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), beam); pole.position.set(s * 2.9, 0.8, 2.6); g.add(pole);
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.36, 8), glass); lamp.position.set(s * 2.9, 1.75, 2.6); g.add(lamp);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x9a5a3a })); cap.position.set(s * 2.9, 2.02, 2.6); g.add(cap);
+      }
+      const sack = new THREE.MeshStandardMaterial({ color: 0xd8c8a2, roughness: 1 });
+      for (const [x, z, r] of [[-2.2, 0.9, 0.3], [-2.65, 1.15, 0.26], [-2.4, 1.3, 0.22]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), sack); b.scale.y = 1.25; b.position.set(x, r * 1.1, z); g.add(b); }
+    }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
     // 번갈아 떡 찧기 (꼼꼼한 토끼는 박자대로, 대충 토끼는 가끔 늦음)
@@ -95,6 +117,23 @@ export function buildPlaces(scene) {
     const pan = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.3), new THREE.MeshStandardMaterial({ color: 0xffb347 })); pan.position.set(-1.0, 1.04, 0); g.add(pan);
     const sign = board(p.name, p.sub, '#9fd3ff', 2.6); sign.position.set(0, 2.05, -1.08); shell.add(sign);
     for (const lx of [-1.6, 0, 1.6]) addCollider(g, lx, -1.7, 1.5);
+    {   // 디테일: 벽 테두리·지붕, 진열 선반과 상품, 차양 술, 계산대 상판·불빛, 상자
+      const trim = new THREE.MeshStandardMaterial({ color: 0x8aa2bd, roughness: 0.5, metalness: 0.4 });
+      for (const [w, h, x, y] of [[3.6, 0.14, 0, 2.62], [3.6, 0.14, 0, 0.05], [0.14, 2.7, -1.75, 1.32], [0.14, 2.7, 1.75, 1.32]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.26), trim); b.position.set(x, y, -1.2); shell.add(b); }
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 0.7), trim); cap.position.set(0, 2.72, -1.0); shell.add(cap);
+      const goods = [0xffb347, 0x7a5cff, 0x7dffa0, 0xff6b8b, 0x9fd3ff, 0xffe066];
+      for (const [y, n] of [[0.75, 5], [1.25, 4]]) {
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 0.22), wood); shelf.position.set(1.1, y, -1.02); shell.add(shelf);
+        const shelf2 = shelf.clone(); shelf2.position.x = -1.1; shell.add(shelf2);
+        for (let i = 0; i < n; i++) for (const sx of [-1.1, 1.1]) { const it = new THREE.Mesh(i % 2 ? new THREE.BoxGeometry(0.12, 0.16, 0.12) : new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8), new THREE.MeshStandardMaterial({ color: goods[(i + (sx > 0 ? 2 : 0) + y * 2 | 0) % goods.length], roughness: 0.5 })); it.position.set(sx - 0.4 + i * (0.8 / (n - 1)), y + 0.1, -1.0); shell.add(it); }
+      }
+      for (let i = 0; i < 9; i++) { const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 6), new THREE.MeshStandardMaterial({ color: i % 2 ? 0xf4f0e6 : 0x3d7fd9 })); tassel.rotation.x = Math.PI; tassel.position.set(-1.6 + i * 0.4, 2.42, 0.42); shell.add(tassel); }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.08, 1.0), new THREE.MeshStandardMaterial({ color: 0xa8865f, roughness: 0.6 })); top.position.set(0, 1.03, 0); g.add(top);
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.05, 0.02), new THREE.MeshStandardMaterial({ color: 0x9fd3ff, emissive: 0x6fb8ff, emissiveIntensity: 1.2 })); glow.position.set(0, 0.85, 0.46); g.add(glow);
+      for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.95), new THREE.MeshStandardMaterial({ color: 0x5f4a34 })); leg.position.set(s * 1.62, 0.5, 0); g.add(leg); }
+      const crate = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.9 });
+      for (const [x, y, z, sz, r] of [[2.3, 0.3, 0.6, 0.6, 0.2], [2.45, 0.85, 0.6, 0.5, -0.1], [2.9, 0.25, 1.2, 0.5, 0.5]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), crate); c.position.set(x, y, z); c.rotation.y = r; g.add(c); }
+    }
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(g);
     anim.push(t => { tele.rotation.y = Math.sin(t * 0.4) * 0.6; });

@@ -14,6 +14,14 @@ export function buildCasino(scene) {
   const moon = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.22, 10, 24, Math.PI * 1.3), M(0xffe3a6, 0xffd27a, 1.6)); moon.position.set(0, 7.9, 0); moon.rotation.z = 0.6; sh.add(moon);
   const door = new THREE.Mesh(new THREE.PlaneGeometry(2, 2.6), M(0x0d0a18, 0xff4fc3, 0.25)); door.position.set(0, 1.3, 3.01); sh.add(door);
   const sign = board('달빛 카지노', '홀짝 · 슬롯머신', '#ffd27a', 3.2); sign.position.set(0, 3.4, 3.1); sh.add(sign);
+  // 디테일: 벽 띠, 창, 기둥, 레드카펫
+  const gold = M(0xd9b45a, 0x7a5a10, 0.3);
+  for (const y of [0.15, 3.95]) { const b = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.18, 6.2), gold); b.position.y = y; sh.add(b); }
+  for (const s of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.8, 12), gold); col.position.set(s * 1.4, 1.9, 3.15); sh.add(col);
+    for (const x of [2.6, 3.8]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), M(0x1a1030, 0xb04fff, 0.5)); w.position.set(s * x, 2.0, 3.02); sh.add(w); }
+  }
+  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4), M(0x9a1f2f)); carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, 0.02, 5); sh.add(carpet);
   // 반짝이는 전구 줄
   const bulbs = [];
   for (let i = 0; i < 18; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a })); b.position.set(-4.3 + i * (8.6 / 17), 4.05, 3.05); sh.add(b); bulbs.push(b); }
