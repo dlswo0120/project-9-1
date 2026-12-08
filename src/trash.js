@@ -4,8 +4,10 @@ import { groundY } from './terrain.js';
 
 // 달에 굴러다니는 쓰레기. 사람마다 따로 보입니다(11월 28일 결정) — 서버에 보내지 않음
 const AREA = { x: 0, z: 0, r: 75 };        // 동쪽 마을 둘레
-const N_PILES = 30;                         // 늘 이만큼 더미가 있도록 다시 채움 (청소도가 오르면 조금씩 줄어듦, 최소 18)
-const RESPAWN = 30;                         // 다 주운 더미는 30초 뒤 다른 곳에 새로 생김
+// 12월 8일: 더미를 늘리고 빨리 다시 채움. 휴대폰은 화면이 느려지지 않게 2배만
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const N_PILES = TOUCH ? 60 : 90;            // 늘 이만큼 더미가 있도록 다시 채움 (청소도가 오르면 40%까지 줄어듦)
+const RESPAWN = 10;                         // 다 주운 더미는 10초 뒤 다른 곳에 새로 생김
 const AVOID = [[-14, -14, 6], [13, -13, 5], [-6, -4, 3.5], [9, -5, 2.5], [0, 4, 3], [-33.4, 4, 18], [-49.6, 4, 10.8], [-19, -20.5, 10], [13, -15, 6]];   // + 스핑크스 토끼   // 방앗간·상점·착륙선·표지판·처음 서는 자리
 
 function geoFor(k) {
@@ -50,7 +52,7 @@ export class TrashField {
     for (let i = 0; i < N_PILES; i++) this.spawnPile(null);
   }
   // 청소도(0~1): 많이 팔수록 내 화면의 달에 더미가 줄어듦
-  setClean(c) { this.target = Math.round(N_PILES - 12 * Math.min(1, Math.max(0, c))); }
+  setClean(c) { this.target = Math.round(N_PILES * (1 - 0.4 * Math.min(1, Math.max(0, c)))); }
 
   spawnPile(avoid) {
     const r = this.r; let x = 0, z = 0;

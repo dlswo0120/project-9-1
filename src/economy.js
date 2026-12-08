@@ -5,19 +5,19 @@ import { POUCH_KG } from './config.js';
 
 // src: ground(바닥 쓰레기) · sky(하늘 쓰레기, 낚싯대) · mine(서쪽 광산, 곡괭이)
 export const ITEMS = {
-  paint:    { name: '페인트 조각',     icon: '🎨', kg: 0.08, v: 1,   src: 'ground', small: true,  color: 0xe8e2d2, w: 30 },
-  bolt:     { name: '볼트·너트',       icon: '🔩', kg: 0.12, v: 2,   src: 'ground', small: true,  color: 0x9aa0a8, w: 28 },
-  ice:      { name: '얼음 조각',       icon: '🧊', kg: 0.10, v: 1.5, src: 'ground', small: true,  color: 0xbfe6ff, w: 16 },
-  sand:     { name: '달 모래 한 줌',   icon: '🫙', kg: 0.15, v: 1,   src: 'ground', small: true,  color: 0xb9b2a2, w: 16 },
-  panel:    { name: '태양전지판 조각', icon: '🔆', kg: 0.6,  v: 9,   src: 'ground', small: false, color: 0x2b4fa8, w: 6 },
-  antenna:  { name: '안테나',          icon: '📡', kg: 0.8,  v: 12,  src: 'ground', small: false, color: 0xd8d8d8, w: 4 },
+  paint:    { name: '페인트 조각',     icon: '🎨', kg: 0.08, v: 1.8,   src: 'ground', small: true,  color: 0xe8e2d2, w: 30 },
+  bolt:     { name: '볼트·너트',       icon: '🔩', kg: 0.12, v: 3.6,   src: 'ground', small: true,  color: 0x9aa0a8, w: 28 },
+  ice:      { name: '얼음 조각',       icon: '🧊', kg: 0.10, v: 2.7, src: 'ground', small: true,  color: 0xbfe6ff, w: 16 },
+  sand:     { name: '달 모래 한 줌',   icon: '🫙', kg: 0.15, v: 1.8,   src: 'ground', small: true,  color: 0xb9b2a2, w: 16 },
+  panel:    { name: '태양전지판 조각', icon: '🔆', kg: 0.6,  v: 16.2,   src: 'ground', small: false, color: 0x2b4fa8, w: 6 },
+  antenna:  { name: '안테나',          icon: '📡', kg: 0.8,  v: 21.6,  src: 'ground', small: false, color: 0xd8d8d8, w: 4 },
   // 11월 30일 2단계 조정: 공짜 쓰레받기보다 낚싯대·광산이 더 벌도록 약 2.2배 (sim/fit.py)
-  rbolt:    { name: '로켓 볼트 묶음',  icon: '🧷', kg: 0.5,  v: 14,  src: 'sky', w: 45 },
-  wing:     { name: '위성 태양전지 날개', icon: '🛰️', kg: 1.2, v: 32, src: 'sky', w: 35 },
-  cubesat:  { name: '고장 난 큐브샛',  icon: '📦', kg: 1.5,  v: 50,  src: 'sky', w: 20 },
-  regolith: { name: '레골리스 덩어리', icon: '🪨', kg: 0.6,  v: 8,   src: 'mine', w: 60 },
-  ilmenite: { name: '일메나이트(티타늄 광석)', icon: '⚫', kg: 1.0, v: 24, src: 'mine', w: 32 },
-  he3:      { name: '헬륨-3 결정',     icon: '💠', kg: 0.3,  v: 60,  src: 'mine', w: 8 },
+  rbolt:    { name: '로켓 볼트 묶음',  icon: '🧷', kg: 0.5,  v: 25.2,  src: 'sky', w: 45 },
+  wing:     { name: '위성 태양전지 날개', icon: '🛰️', kg: 1.2, v: 57.6, src: 'sky', w: 35 },
+  cubesat:  { name: '고장 난 큐브샛',  icon: '📦', kg: 1.5,  v: 90,  src: 'sky', w: 20 },
+  regolith: { name: '레골리스 덩어리', icon: '🪨', kg: 0.6,  v: 14.4,   src: 'mine', w: 60 },
+  ilmenite: { name: '일메나이트(티타늄 광석)', icon: '⚫', kg: 1.0, v: 43.2, src: 'mine', w: 32 },
+  he3:      { name: '헬륨-3 결정',     icon: '💠', kg: 0.3,  v: 108,  src: 'mine', w: 8 },
 };
 
 export const TOOLS = [
@@ -66,7 +66,7 @@ export const FOODS = [
 ];
 export const RIDDLE_REWARD = 200, GEM_REWARD = 500, RIDDLE_TRIES = 3;
 export const DAILY_BONUS = 100;
-export const CLEAN_GOAL_KG = 1500;   // 이만큼 팔면 청소도 100% (해왕성 즈음, 약 17시간)
+export const CLEAN_GOAL_KG = 1000;   // 이만큼 팔면 청소도 100% (해왕성 즈음, 약 10시간. 12월 8일: 물건 값 1.8배와 함께 줄임)
 // 달빛 카지노: 평균 환급률 약 95% — 광산과 청소가 '진짜 돈 버는 법'으로 남게
 export const CASINO = {
   min: 10, max: 300,

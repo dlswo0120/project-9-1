@@ -134,12 +134,17 @@ const keys = new Set(); let chatOpen = false;
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // 글자 입력 중에는 게임 조작 안 함
   if (chatOpen) { if (e.key === 'Escape') closeChat(); else $('chatIn').focus(); return; }   // 창은 열렸는데 글자가 밖으로 새면 입력창으로 되돌림
-  if (e.key === 'Escape') { if (isOpen('blockAsk')) $('blockNo').onclick(); else if (scope.active) closeScope(); else if (isOpen('trade')) closePanel('trade'); else if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
+  if (e.key === 'Escape') { if (isOpen('blockAsk')) $('blockNo').onclick(); else if (scope.active) closeScope(); else if (skyScope.on) closeSkyScope(); else if (isOpen('trade')) closePanel('trade'); else if (!$('guide').classList.contains('hidden')) closeGuide(); else if (isOpen('mapFull')) closePanel('mapFull'); else if (isOpen('inv')) closePanel('inv'); else if (started) askLeave(); return; }
   if (started && (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') && !isOpen('guide')) { togglePanel('mapFull'); return; }
   if (started && (e.key === 'i' || e.key === 'I' || e.key === 'ㅑ') && !isOpen('guide')) { togglePanel('inv'); return; }
   if (isOpen('story')) { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); $('stNext').click(); } else if (e.key === 'Escape') closeStory(); return; }
   if (started && fish) { if (['e', 'E', 'ㄷ', ' '].includes(e.key)) { e.preventDefault(); if (!e.repeat) fishHit(); return; } if (e.key === 'Escape') { endFish(false, true); return; } }
-  if (started && scope.active && (e.key === 't' || e.key === 'T' || e.key === 'ㅅ')) { closeScope(); return; }
+  if (started && scope.active && (e.key === 't' || e.key === 'T' || e.key === 'ㅅ')) { closeScope(true); return; }
+  if (started && skyScope.on) {
+    if (e.key === 't' || e.key === 'T' || e.key === 'ㅅ') { closeSkyScope(); return; }
+    if (e.key === '+' || e.key === '=') { skyZoom(0.8); return; }
+    if (e.key === '-' || e.key === '_') { skyZoom(1.25); return; }
+  }
   if (started && scope.active && (e.key === '+' || e.key === '=')) { scope.zoom(0.8); return; }
   if (started && scope.active && (e.key === '-' || e.key === '_')) { scope.zoom(1.25); return; }
   if (!started || modalOpen()) return;
@@ -147,7 +152,7 @@ addEventListener('keydown', e => {
   const k = ({ 'ㄷ': 'e', 'ㅂ': 'q', 'ㅅ': 't' })[e.key] || e.key.toLowerCase(); keys.add(k); lastInput = performance.now();
   if (k === 'e' && !e.repeat) useAction();
   if (k === 'q' && !e.repeat) cycleTool();
-  if (k === 't' && !e.repeat) openScope();
+  if (k === 't' && !e.repeat) openSkyScope();
   if (k === ' ') { e.preventDefault(); jump(); }
   if (k === 'c') toggleMode('sit');
   if (k === 'z') toggleMode('lie');
@@ -162,18 +167,20 @@ addEventListener('blur', () => keys.clear());
 // 시점 드래그 (마우스 / 터치 오른쪽 절반)
 const cam = { yaw: Math.PI, pitch: 0.16, dist: 7, lookYaw: 0, lookPitch: 0.9 };
 let drag = null;
-renderer.domElement.addEventListener('pointerdown', e => { if (!scope.active && isTouch && e.clientX < innerWidth * 0.4) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointerdown', e => { skyPts.set(e.pointerId, [e.clientX, e.clientY]); if (!scope.active && !skyScope.on && isTouch && e.clientX < innerWidth * 0.4) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
   if (scope.active) { scope.drag(dx, dy); return; }
+  if (skyScope.on) { skyDrag(e, dx, dy); return; }
   const s = isTouch ? 0.006 : 0.005;
   if (me.mode === 'lie' && me.view) { cam.lookYaw -= dx * s; cam.lookPitch = THREE.MathUtils.clamp(cam.lookPitch + dy * s, 0.05, 1.5); }
   else { cam.yaw -= dx * s; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * s, -0.15, 1.2); }
   lastInput = performance.now();
 });
+addEventListener('pointerup', e => skyPts.delete(e.pointerId)); addEventListener('pointercancel', e => skyPts.delete(e.pointerId));
 renderer.domElement.addEventListener('pointerup', e => { if (drag && scope.active && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) scopeTap(e.clientX, e.clientY); drag = null; });
-renderer.domElement.addEventListener('wheel', e => { if (scope.active) { scope.zoom(e.deltaY > 0 ? 1.12 : 0.89); return; } cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 4.2, 16); }, { passive: true });
+renderer.domElement.addEventListener('wheel', e => { if (scope.active) { scope.zoom(e.deltaY > 0 ? 1.12 : 0.89); return; } if (skyScope.on) { skyZoom(e.deltaY > 0 ? 1.12 : 0.89); return; } cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.01, 4.2, 16); }, { passive: true });
 
 // 모바일 조이스틱
 const stick = { x: 0, y: 0, id: null };
@@ -370,7 +377,7 @@ const GUIDE = [
   { t: '움직이기', i: '🕹', b: isTouch ? `<b>왼쪽 조이스틱</b>으로 걷습니다.<br><b>달리기</b>를 켜면 캥거루처럼 통통 뜁니다.<br><b>점프</b>를 누르면 달 중력(지구의 6분의 1)이라 높이 떠서 천천히 내려옵니다.<br>화면 오른쪽을 <b>드래그</b>하면 시점이 돌아갑니다.` : `<b>W A S D</b> 또는 방향키로 걷습니다.<br><b>Shift</b>를 누른 채 걸으면 캥거루처럼 통통 뜁니다.<br><b>Space</b>로 점프합니다. 달 중력이라 높이 떠서 천천히 내려옵니다.<br><b>마우스 드래그</b>로 시점을, <b>휠</b>로 거리를 바꿉니다.` },
   { t: '줍고 팔기', i: '🧹', b: `달에 <b>반짝이는 더미</b>가 쓰레기입니다. 지도에는 노란 점으로 보입니다.<br>다가가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르면 손에 든 도구로 줍습니다.<br>· 🧹 <b>쓰레받기</b>(기본): 주변 작은 조각을 한 번에 쓸어 담기<br>· ✋ <b>맨손</b>: 하나씩 줍기 · 🌀 <b>청소기</b>(상점): 누르고 있으면 빨아들이기<br>도구는 ${isTouch ? '<b>도구</b> 버튼' : '<b>Q</b>'}로 바꿉니다.<br><br>주머니(3kg)가 차면 <b>🐰 달토끼 방앗간</b>에 가서 별사탕으로 바꾸세요. 매입가는 하루에 한 번 바뀝니다. 많이 팔수록 <b>달 청소도</b>가 올라갑니다.` },
   { t: '낚시와 광산', i: '🎣', b: `🎣 <b>낚싯대</b>(상점 1,500): 하늘에 떠다니는 위성 쓰레기 아래에서 ${isTouch ? '<b>낚기</b>' : '<b>E</b>'}로 줄을 던집니다. 움직이는 표시가 <b>초록 칸</b>에 오면 다시 누르세요. 두 번 맞추면 낚고, 세 번 놓치면 날아갑니다.<br><br>⛏️ <b>곡괭이</b>(상점 2,500): <b>서쪽 마을 우주 광산</b>의 빛나는 광맥을 여러 번 내려쳐 광물을 캡니다. 결정 색깔로 광물을 알 수 있어요(하늘색이 가장 귀한 헬륨-3).<br>서쪽 마을은 <b>청소기와 곡괭이</b>가 있어야 들어갈 수 있습니다.<br><br>🎒 무거운 것을 많이 담으려면 <b>가방</b>이 필요합니다. 큰 가방은 망원경 단계가 오를 때 열립니다.` },
-  { t: '망원경으로 보기', i: '🔭', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
+  { t: '망원경으로 보기', i: '🔭', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 먼저 <b>하늘을 확대해서</b> 별자리와 빛점으로 떠 있는 행성을 둘러볼 수 있어요(드래그로 둘러보기, 휠·두 손가락·＋−로 확대).<br><b>관측할 수 있는 행성</b> 목록이나 하늘의 행성 이름표를 누르면 그 행성을 자세히 봅니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
   { t: '쉬면서 바라보기', i: '🛌', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
   { t: '마을 안내', i: '🏘', b: `달에는 네 마을이 있습니다. 모두 걸어서 가 볼 수 있지만, 들어가려면 조건이 필요한 곳도 있어요. 지도(${isTouch ? '지도 버튼' : 'M'})에 위치와 조건이 나옵니다.<br><br>🐰 <b>동쪽 마을</b>(시작): 달토끼 방앗간 · 상점 · 스핑크스 토끼<br>⛏️ <b>서쪽 마을</b>: 우주 광산 · 달빛 카지노 — <b>청소기와 곡괭이</b>가 있으면 열림<br>🐮 <b>남쪽 마을</b>: 우주 농장 · 숨은 보석 · 쿼카 — <b>화성 관측</b>을 마치면 열림<br>🔭 <b>북쪽 마을</b>: 천문대 석판 · 위성 무덤 · 전망 언덕 — <b>목성 관측 + 동물 모습 하나</b>로 열림<br><br><span class="dim">스핑크스 토끼의 입 속 터널은 서쪽 광산으로 바로 이어집니다(광산이 열린 뒤).</span>` },
   { t: '숨은 것과 동물 모습', i: '🐾', b: `🐇 <b>스핑크스 토끼 수수께끼</b>: 하루 한 문제, 기회 3번. 맞히면 +200 별사탕<br>💎 <b>숨은 보석</b>: 남쪽 마을 어딘가, 매일 자리가 바뀝니다. 가까이 가야 보여요. +500<br>🥛 <b>농장 음식</b>: 우유(체력 +50), 당근 주스(5분 동안 달릴 때 체력 절반)<br>⛸️ <b>공중 회전</b>: 점프한 채로 몸을 빙글빙글 돌리면 피겨스케이팅처럼 회전 수에 따라 점수가 나와요. 트리플 악셀(3.5회전)에 도전해 보세요<br>🚀 <b>우주복 부스터</b>: 상점에서 사면 걷기·달리기가 1.4배 빨라져요<br><br><b>동물 모습</b>(메뉴 → 🐾 내 모습)<br>🐰 토끼: 수수께끼를 누적 7일 맞히기<br>🦦 수달: 하늘을 떠다니는 수달의 보물 돌을 낚싯대로 낚아 10번 돌려주기<br>🐹 쿼카: 농장 쿼카 옆에서 다른 사람 2~4명과 단체 사진<br>🐬 돌고래: 누워서 돌고래자리를 찾고, 돌고래 소리를 따라 하기` },
@@ -396,7 +403,7 @@ $('guideDots').onclick = e => { const b = e.target.closest('[data-gp]'); if (b) 
 $('helpBtn').onclick = () => openGuide(0);
 
 // ---------- 떠나기 / 다시 내리기 ----------
-function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv', 'blockAsk', 'trade', 'scopeUi', 'fishUi', 'story', 'ending'].some(isOpen); }
+function modalOpen() { return ['guide', 'leaveAsk', 'leftBox', 'mapFull', 'inv', 'blockAsk', 'trade', 'scopeUi', 'skyUi', 'fishUi', 'story', 'ending'].some(isOpen); }
 function isOpen(id) { return !$(id).classList.contains('hidden'); }
 
 // ---------- 지도 · 소지품 ----------
@@ -464,7 +471,7 @@ function showPlayUi(on) {
   $('mapBox').classList.toggle('hidden', !on);
   chatLog.setPlaying(on); if (!on && chatOpen) closeChat();
   $('quest').classList.toggle('hidden', !on); if (!on) $('actHint').classList.add('hidden');
-  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv', 'trade'].forEach(closePanel); if (scope.active) closeScope(); }
+  if (!on) { $('viewBtn').classList.add('hidden'); $('sigMenu').classList.add('hidden'); $('qMenu').classList.add('hidden'); $('menu').classList.add('hidden'); ['mapFull', 'inv', 'trade'].forEach(closePanel); if (scope.active) closeScope(true); if (skyScope.on) closeSkyScope(); }
 }
 // 조작법 상자 (PC): 접기 상태를 기억
 (function keysBox() {
@@ -646,7 +653,7 @@ const TUTO = [
   { t: '쓰레기 줍기', d: () => `빛기둥이 가리키는 <b>반짝이는 더미</b>로 가서 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}를 누르세요.`, start: () => st().picked | 0, done: b => (st().picked | 0) > b, target: () => { const it = trash.nearest(me.pos, 200); return it && { x: it.x, z: it.z }; } },
   { t: '방앗간에 팔기', d: () => `주운 쓰레기를 <b>🐰 달토끼 방앗간</b>에 가져가 ${isTouch ? '<b>줍기</b> 버튼' : '<b>E</b>'}로 열고 <b>팔기</b>를 누르세요. 별사탕으로 바꿔 줘요.`, start: () => st().sold | 0, done: b => (st().sold | 0) > b, target: () => PLACES.find(p => p.key === 'mill') },
   { t: '상점 구경', d: () => '<b>🛒 상점</b>에 가 보세요. 도구·가방·다음 망원경을 여기서 삽니다.', start: () => 0, done: () => tradeKey === 'shop' && isOpen('trade'), target: () => PLACES.find(p => p.key === 'shop') },
-  { t: '망원경 열기', d: () => `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}을 눌러 망원경으로 <b>지구</b>를 보세요. 행성마다 작은 관측 미션이 있어요.`, start: () => 0, done: () => scope.active },
+  { t: '망원경 열기', d: () => `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}을 눌러 망원경을 열고, <b>관측할 수 있는 행성</b> 목록에서 <b>지구</b>를 눌러 보세요. 행성마다 작은 관측 미션이 있어요.`, start: () => 0, done: () => scope.active },
   { t: '누워서 하늘 보기', d: () => isTouch ? '<b>눕기</b>를 누른 뒤 <b>하늘 보기</b>를 눌러 보세요. 별자리가 떠올랐다 사라져요.' : '<b>Z</b>로 누운 뒤 <b>V</b>를 눌러 하늘을 보세요. 별자리가 떠올랐다 사라져요.', start: () => 0, done: () => me.mode === 'lie' && !!me.view },
   { t: '지도 보기', d: () => `${isTouch ? '<b>지도</b> 버튼' : '<b>M</b>'}으로 큰 지도를 열어 보세요. 네 마을과 들어가는 조건이 나와요.`, start: () => 0, done: () => isOpen('mapFull') },
 ];
@@ -1104,7 +1111,8 @@ const cleanRatio = () => Math.min(1, bank.soldKg / CLEAN_GOAL_KG);
 // ── 망원경 ──
 let scopeKey = 'earth', earthWatch = 0, scopeMsg = '', scopeHz = null;
 function openScope(key) {
-  if (!started || (modalOpen() && !scope.active)) return;
+  if (!started || (modalOpen() && !scope.active && !skyScope.on)) return;
+  if (skyScope.on) { skyScope.on = false; skyScope.back = true; $('skyUi').classList.add('hidden'); }
   const lv = progress.scope_level | 0 || 1, owned = SCOPES.filter(x => x.lv <= lv && !x.later);
   if (!key) key = (owned.find(x => !obs()[x.key]) || owned[owned.length - 1]).key;
   if (me.mode === 'lie' && me.view) toggleView();
@@ -1112,12 +1120,84 @@ function openScope(key) {
   scope.open(key, scene, { found: !!obs()[key] }); scopeHz = scope.horizon(key); jupFound = new Set(); uranusSide = false; sunChoices = [];
   $('scopeGlare').classList.toggle('hidden', key !== 'sun' || !!obs().sun);
   if (key === 'sun' && obs().sun) { scope.filter = true; setTimeout(() => scope.makeSpots(), 50); } $('scopeUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
-  meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderScopeUi();
+  meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderScopeUi(); renderScopeClose();
   if (!progress.milestones.first_scope) progress.milestones.first_scope = new Date().toISOString();
 }
-function closeScope() { $('scopeGlare').classList.add('hidden'); document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
-$('scopeBtn').onclick = () => scope.active ? closeScope() : openScope();
-$('scopeClose').onclick = closeScope;
+function closeScope(all) {
+  closeScopeView();
+  if (skyScope.back && all !== true) { skyScope.back = false; showSkyScope(); } else skyScope.back = false;
+  renderScopeClose();
+}
+function closeScopeView() { $('scopeGlare').classList.add('hidden'); document.body.classList.remove('scopeOn'); scope.close(scene); $('scopeUi').classList.add('hidden'); meAstro.group.visible = true; hintKey = '#'; }
+$('scopeBtn').onclick = () => scope.active ? closeScope(true) : skyScope.on ? closeSkyScope() : openSkyScope();
+$('scopeClose').onclick = () => closeScope();
+$('scopeExit').onclick = () => closeScope(true);
+function renderScopeClose() { $('scopeClose').textContent = skyScope.back ? '← 하늘로' : '닫기 ✕'; $('scopeExit').classList.toggle('hidden', !skyScope.back); }
+
+// ── 망원경 하늘 보기 (12월 8일): T를 누르면 먼저 하늘을 확대해 둘러보고, 목록이나 하늘의 이름표로 행성을 고름
+const skyScope = { on: false, back: false, yaw: 0, pitch: 0.55, fov: 26 };
+const skyPts = new Map(); let skyPinch = 0;
+const SKY_NAME = { mercury: 'Mercury', venus: 'Venus', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune' };
+const skyObjOf = key => key === 'earth' ? sky.earth : key === 'sun' ? sky.sun : sky.planets.find(p => p.userData.name === SKY_NAME[key]);
+function openSkyScope() {
+  if (!started || modalOpen()) return;
+  if (me.mode === 'lie' && me.view) toggleView();
+  skyScope.yaw = cam.yaw; skyScope.pitch = 0.55; skyScope.fov = 26; skyScope.back = false;
+  showSkyScope();
+}
+function showSkyScope() {
+  keys.clear(); skyScope.on = true; skyPinch = 0;
+  $('skyUi').classList.remove('hidden'); $('actHint').classList.add('hidden'); trash.showRing(null);
+  meAstro.group.visible = false; document.body.classList.add('scopeOn'); renderSkyList();
+  $('skyHint').textContent = isTouch ? '드래그로 둘러보기 · 두 손가락이나 ＋−로 확대' : '드래그로 둘러보기 · 휠이나 ＋−로 확대';
+}
+function closeSkyScope() {
+  skyScope.on = false; skyScope.back = false; $('skyUi').classList.add('hidden'); document.body.classList.remove('scopeOn');
+  meAstro.group.visible = true; hintKey = '#'; camera.fov = 60; camera.updateProjectionMatrix();
+}
+const skyZoom = f => { skyScope.fov = THREE.MathUtils.clamp(skyScope.fov * f, 5, 60); };
+function skyDrag(e, dx, dy) {
+  if (skyPts.size >= 2) {                                   // 두 손가락: 확대·축소
+    skyPts.set(e.pointerId, [e.clientX, e.clientY]);
+    const [a, b] = [...skyPts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (skyPinch) skyZoom(skyPinch / d); skyPinch = d; return;
+  }
+  skyPinch = 0;
+  const s = (isTouch ? 0.006 : 0.005) * skyScope.fov / 60;  // 확대할수록 천천히 움직임
+  skyScope.yaw -= dx * s; skyScope.pitch = THREE.MathUtils.clamp(skyScope.pitch + dy * s, -0.05, 1.52);
+}
+function skyKeys() {
+  const lv = progress.scope_level | 0 || 1;
+  return SCOPES.filter(x => !x.later).map(x => {
+    const owned = x.lv <= lv, hz = owned ? scope.horizon(x.key) : null;
+    return { ...x, owned, seen: !!obs()[x.key], up: !hz || hz.up };
+  });
+}
+function renderSkyList() {
+  const list = skyKeys();
+  $('skyList').innerHTML = list.map(x => `<button data-sk="${x.key}" ${x.owned ? '' : 'disabled'}>`
+    + `<span class="n">${x.owned ? (x.seen ? '✔' : '✨') : '🔒'} ${x.name}</span>`
+    + `<span class="s">${!x.owned ? `망원경 ${x.lv}단계` : !x.seen ? '새로 관측' : x.key === 'earth' ? '늘 보임' : x.up ? '지금 떠 있음' : '지평선 아래'}</span></button>`).join('');
+  $('skyTags').innerHTML = list.map(x => `<button data-sk="${x.key}" class="${x.owned ? '' : 'lock'}" ${x.owned ? '' : 'disabled'}>${x.owned ? (x.seen ? '' : '✨ ') : '🔒 '}${x.name}</button>`).join('');
+}
+$('skyList').addEventListener('click', e => { const b = e.target.closest('[data-sk]'); if (b && !b.disabled) openScope(b.dataset.sk); });
+$('skyTags').addEventListener('click', e => { const b = e.target.closest('[data-sk]'); if (b && !b.disabled) openScope(b.dataset.sk); });
+$('skyIn').onclick = () => skyZoom(0.75); $('skyOut').onclick = () => skyZoom(1.33);
+$('skyClose').onclick = closeSkyScope;
+$('skyFold').onclick = () => { const f = $('skyPanel').classList.toggle('fold'); $('skyFold').textContent = f ? '펼치기 ▲' : '접기 ▼'; };
+const skyV = new THREE.Vector3(), skyW = new THREE.Vector3(); let skyEarthR = null;
+function updateSkyTags() {
+  for (const el of $('skyTags').children) {
+    const o = skyObjOf(el.dataset.sk); if (!o) { el.style.display = 'none'; continue; }
+    o.getWorldPosition(skyW); skyV.copy(skyW).sub(camera.position).normalize();
+    const p = skyW.clone().project(camera);
+    const show = p.z < 1 && Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.92 && skyV.y > 0.01;   // 화면 안, 지평선 위
+    el.style.display = show ? '' : 'none';
+    let dy = 14;                                              // 지구는 크게 보여서 원반 아래에 이름표
+    if (el.dataset.sk === 'earth') { skyEarthR ??= sky.earthMesh.geometry.parameters.radius * sky.earthMesh.getWorldScale(new THREE.Vector3()).x; dy += skyEarthR / skyW.distanceTo(camera.position) / Math.tan(camera.fov * Math.PI / 360) * innerHeight / 2; }
+    if (show) el.style.transform = `translate(${((p.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * innerHeight + dy).toFixed(1)}px) translateX(-50%)`;
+  }
+}
 $('scopeLong').onclick = () => { scope.setLong(!scope.long); renderScopeUi(); toast(scope.long ? '🌙 장노출: 빛을 오래 모아 밤쪽도 희미하게 보여요' : '장노출을 껐어요', 2.5); };
 $('scopeIn').onclick = () => scope.zoom(0.75); $('scopeOut').onclick = () => scope.zoom(1.33);
 $('scopeTabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) openScope(b.dataset.k); });
@@ -1335,6 +1415,14 @@ function updateCamera(dt) {
     return;
   }
   const head = tmp.copy(me.pos); head.y += me.mode === 'lie' ? 0.5 : me.mode === 'sit' ? 0.9 : 1.3;
+  if (skyScope.on) {                      // 망원경 하늘 보기: 눈높이에서 좁은 화각으로
+    camera.position.lerp(me.pos.clone().setY(me.pos.y + 1.5), Math.min(1, dt * 5));
+    camera.fov += (skyScope.fov - camera.fov) * Math.min(1, dt * 8); camera.updateProjectionMatrix();
+    const cp = Math.cos(skyScope.pitch);
+    camera.lookAt(camera.position.clone().add(new THREE.Vector3(Math.sin(skyScope.yaw) * cp, Math.sin(skyScope.pitch), Math.cos(skyScope.yaw) * cp)));
+    meAstro.group.visible = false;
+    return;
+  }
   if (me.mode === 'lie' && me.view) {
     const eye = me.pos.clone(); eye.y += 0.55;
     camera.position.lerp(eye, Math.min(1, dt * 4));
@@ -1417,7 +1505,7 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); ufo.update(t); boostFx.update(t); updateTuto(dt, t); constellations.update(t); music.setMood((me.mode === 'lie' && me.view) || scope.active ? 'sky' : 'ground'); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); ufo.update(t); boostFx.update(t); updateTuto(dt, t); constellations.update(t); music.setMood((me.mode === 'lie' && me.view) || scope.active || skyScope.on ? 'sky' : 'ground'); skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
@@ -1429,7 +1517,7 @@ function frame() {
   chatLog.update();
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   if (scope.active) { scope.update(new Date(), camera, dt); scope.render(renderer); if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) scopeTick(); }
-  else post.render(scene, camera);
+  else { if (skyScope.on) updateSkyTags(); post.render(scene, camera); }
   if (started && !fpsWarned && quality !== 'low') { fpsAcc += dt; fpsN++; if (fpsAcc > 8) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24) { fpsWarned = true; toast('화면이 느리면 오른쪽 "그래픽"에서 한 단계 낮춰 보세요', 6); } } }
   requestAnimationFrame(frame);
 }
