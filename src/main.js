@@ -16,6 +16,7 @@ import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js
 import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD, CASINO } from './economy.js';
 import { buildCasino } from './casino.js';
 import { Constellations } from './constellations.js';
+import { Music } from './music.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
 import { Mine } from './mine.js';
@@ -50,6 +51,7 @@ const south = new South(scene);
 const north = new North(scene);
 const casinoHall = buildCasino(scene);
 const constellations = new Constellations(sky.root);
+const music = new Music();
 const ending = new Ending();
 const places = buildPlaces(scene);
 const scope = new Scope(sky);
@@ -768,7 +770,13 @@ applyTitle();
   requestAnimationFrame(tick);
 })();
 function showIntroForm() { $('intro').classList.add('form'); setTimeout(() => $('nick').focus(), 50); }
-$('tapStart').onclick = () => { if (storyUnseen()) { storyFromStart = true; openStory(); } else showIntroForm(); };
+$('tapStart').addEventListener('pointerdown', () => music.start());   // 휴대폰은 화면을 누른 순간에만 소리를 켤 수 있음
+$('tapStart').onclick = () => { music.start(); if (storyUnseen()) { storyFromStart = true; openStory(); } else showIntroForm(); };
+// 배경음악 켜기·끄기, 음량
+const musicUi = () => { $('musicBtn').textContent = music.on ? '🔊 배경음악 켜짐' : '🔇 배경음악 꺼짐'; $('musicVol').value = Math.round(music.vol * 100); $('musicVol').disabled = !music.on; };
+musicUi();
+$('musicBtn').onclick = () => { music.setOn(!music.on); musicUi(); };
+$('musicVol').oninput = e => { music.setVolume(e.target.value / 100); };
 $('endingBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress && progress.milestones.ended_at) startEnding(); };
 
 // ── 동물 아바타 ──
@@ -1362,7 +1370,7 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); updateTuto(dt, t); constellations.update(t); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); updateTuto(dt, t); constellations.update(t); music.setMood((me.mode === 'lie' && me.view) || scope.active ? 'sky' : 'ground'); skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);
