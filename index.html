@@ -24,13 +24,15 @@
   #intro > #comets { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   .legal { display:flex; gap:10px; justify-content:center; } .legal a { font-size:12px; color:#cfd8f5; text-decoration:none; padding:6px 12px; border-radius:8px; background:rgba(40,30,110,.55); border:1px solid rgba(160,170,255,.25); }
   #intro.form .legal { margin-top:-6px; }
+  @font-face { font-family:'Orbitron'; src:url(assets/fonts/orbitron-latin-500-normal.woff2) format('woff2'); font-weight:500; font-display:swap; }
+  @font-face { font-family:'Orbitron'; src:url(assets/fonts/orbitron-latin-800-normal.woff2) format('woff2'); font-weight:800; font-display:swap; }
   .titleArt { text-align:center; width:100%; }
   #intro .card { display:none; }
   #intro.form .card { display:block; } #intro.form #tapStart { display:none; } #intro.form::before { background:rgba(3,5,20,.55); }
   #tapStart { margin-top:auto; margin-bottom:2.5vh; padding:14px 42px; border-radius:999px; border:1px solid rgba(160,210,255,.6); background:rgba(10,16,40,.55); color:#eaf5ff; font-size:17px; letter-spacing:.18em; cursor:pointer; box-shadow:0 0 24px rgba(95,160,255,.45); animation:tapGlow 2.2s ease-in-out infinite; }
   @keyframes tapGlow { 50% { box-shadow:0 0 40px rgba(130,190,255,.85); color:#fff; } }
-  .titleArt h1 { margin:0; font-weight:300; font-size:clamp(40px, 7vw, 76px); letter-spacing:.22em; text-transform:uppercase; color:#eaf5ff; text-shadow:0 0 6px #9fd8ff, 0 0 18px #5fb0ff, 0 0 42px rgba(95,140,255,.8); padding-left:.22em; }
-  .titleArt h1 span { color:#ffe3a6; text-shadow:0 0 6px #ffd27a, 0 0 18px #ffb84d, 0 0 40px rgba(255,170,80,.8); }
+  .titleArt h1 { margin:0; font-family:'Orbitron', system-ui, sans-serif; font-weight:500; font-size:clamp(40px, 7vw, 76px); letter-spacing:.22em; text-transform:uppercase; color:#eaf5ff; text-shadow:0 0 6px #9fd8ff, 0 0 18px #5fb0ff, 0 0 42px rgba(95,140,255,.8); padding-left:.22em; }
+  .titleArt h1 span { font-weight:800; color:#ffe3a6; text-shadow:0 0 6px #ffd27a, 0 0 18px #ffb84d, 0 0 40px rgba(255,170,80,.8); }
   .titleArt .titleTag { margin:10px 0 0; font-size:clamp(13px, 1.6vw, 17px); letter-spacing:.25em; padding-left:.25em; color:#cfe0ff; text-shadow:0 0 10px rgba(120,160,255,.9); }
   #intro .card { background:rgba(8,12,32,.58); border-color:rgba(160,200,255,.25); box-shadow:0 0 40px rgba(80,120,255,.15); }
   .card { width:min(360px, 100%); background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:26px 22px; backdrop-filter: blur(8px); text-align:center; }
@@ -276,7 +278,7 @@
 <div id="ver"></div>
 <div id="mapBox" class="hidden"><canvas id="mini"></canvas><span>지도 (M)</span></div>
 <div id="sideBtns" class="hidden"><button class="mbtn" id="scopeBtn">🔭 망원경</button><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅<span id="chatBadge" class="hidden">0</span></button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
-<div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="avatarBtn">🐾 내 모습</button><button id="endingBtn" class="hidden">🎞 엔딩 다시 보기</button><button id="tutoBtn">🎓 튜토리얼</button><button id="helpBtn">📘 설명서</button><div class="musicRow"><button id="musicBtn">🔊 배경음악</button><input id="musicVol" type="range" min="0" max="100" aria-label="배경음악 음량"></div><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
+<div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="avatarBtn">🐾 내 모습</button><button id="endingBtn" class="hidden">🎞 엔딩 다시 보기</button><button id="tutoBtn">🎓 튜토리얼</button><button id="helpBtn">📘 설명서</button><div class="musicRow"><button id="musicBtn">🔊 배경음악</button><input id="musicVol" type="range" min="0" max="100" aria-label="배경음악 음량"><button id="sfxBtn">🦶 효과음</button></div><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
 <div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · M 키로 열고 닫기</span><button id="mapClose">✕</button></div><canvas id="bigmap"></canvas><div id="mapLegend"></div></div></div>
 <div id="inv" class="modal hidden"><div class="card invcard"><div class="mhead"><b>내 소지품</b><span id="invMoney"></span><button id="invClose">✕</button></div><div class="itabs"><button class="itab" data-t="pouch">내 주머니</button><button class="itab" data-t="bag">내 가방</button><button class="itab" data-t="tools">도구</button></div><div id="invBody"></div></div></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
@@ -314,6 +316,6 @@
   <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.8.5"></script>
+<script type="module" src="./app.js?v=0.8.6"></script>
 </body>
 </html>

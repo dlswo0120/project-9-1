@@ -773,9 +773,10 @@ function showIntroForm() { $('intro').classList.add('form'); setTimeout(() => $(
 $('tapStart').addEventListener('pointerdown', () => music.start());   // 휴대폰은 화면을 누른 순간에만 소리를 켤 수 있음
 $('tapStart').onclick = () => { music.start(); if (storyUnseen()) { storyFromStart = true; openStory(); } else showIntroForm(); };
 // 배경음악 켜기·끄기, 음량
-const musicUi = () => { $('musicBtn').textContent = music.on ? '🔊 배경음악 켜짐' : '🔇 배경음악 꺼짐'; $('musicVol').value = Math.round(music.vol * 100); $('musicVol').disabled = !music.on; };
+const musicUi = () => { $('musicBtn').textContent = music.on ? '🔊 배경음악 켜짐' : '🔇 배경음악 꺼짐'; $('musicVol').value = Math.round(music.vol * 100); $('musicVol').disabled = !music.on; $('sfxBtn').textContent = music.sfxOn ? '🦶 효과음 켜짐' : '🦶 효과음 꺼짐'; };
 musicUi();
 $('musicBtn').onclick = () => { music.setOn(!music.on); musicUi(); };
+$('sfxBtn').onclick = () => { music.setSfx(!music.sfxOn); musicUi(); };
 $('musicVol').oninput = e => { music.setVolume(e.target.value / 100); };
 $('endingBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress && progress.milestones.ended_at) startEnding(); };
 
@@ -1261,13 +1262,13 @@ function updateMe(dt) {
     if (toastT <= 0) toast('⛏️ 서쪽 마을 우주 광산은 무선청소기와 곡괭이가 있어야 들어갈 수 있어요 (상점)', 4);
   }
   const gy = groundY(me.pos.x, me.pos.z);
-  if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) stampStep(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
+  if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) { stampStep(true); music.land(Math.min(1, (-me.vel.y - 1.5) / 6)); } else if (!me.onGround && me.vel.y < -0.5) music.step(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
   else if (me.pos.y > gy + 0.05) me.onGround = false;
   // 상태
   const hs = Math.hypot(me.vel.x, me.vel.z);
   me.state = me.mode === 'sit' ? ST.SIT : me.mode === 'lie' ? ST.LIE : !me.onGround ? ST.AIR : hs > 4 ? ST.RUN : hs > 0.4 ? ST.WALK : ST.IDLE;
   if (me.state === ST.RUN && me.onGround) { me.vel.y = 1.1; me.onGround = false; }   // 캥거루처럼 통통
-  if (me.onGround && hs > 0.4) { me.stepAcc += hs * dt; if (me.stepAcc > 0.6) { me.stepAcc = 0; stampStep(false); } }
+  if (me.onGround && hs > 0.4) { me.stepAcc += hs * dt; if (me.stepAcc > 0.6) { me.stepAcc = 0; stampStep(false); if ((me.stepN = (me.stepN | 0) + 1) % 2 === 0) music.step(false); } }
 }
 function stampStep(both) {
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw);
