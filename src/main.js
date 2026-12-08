@@ -339,8 +339,9 @@ const STORY = [
   { t: '당신의 차례', b: '당신이 주운 쓰레기 한 조각, 바라본 행성 하나,\n그리고 이곳에서 보낸 시간은 모두 기록됩니다.\n언젠가 다시, <b>별 볼 일</b>이 생기도록.\n\n이제 달에 내릴 시간입니다.' },
 ];
 let storyPage = 0;
+let storyFromStart = false;
 function openStory() { storyPage = 0; keys.clear(); renderStory(); $('story').classList.remove('hidden'); document.body.classList.add('storyOn'); }
-function closeStory() { $('story').classList.add('hidden'); document.body.classList.remove('storyOn'); try { localStorage.setItem('p91_story_seen', '1'); } catch { /* 저장 불가 */ } if (progress) progress.milestones.story_seen ||= new Date().toISOString(); }
+function closeStory() { if (storyFromStart) { storyFromStart = false; showIntroForm(); } $('story').classList.add('hidden'); document.body.classList.remove('storyOn'); try { localStorage.setItem('p91_story_seen', '1'); } catch { /* 저장 불가 */ } if (progress) progress.milestones.story_seen ||= new Date().toISOString(); }
 function renderStory() {
   const p = STORY[storyPage];
   $('stNo').textContent = `${storyPage + 1} / ${STORY.length}`;
@@ -356,7 +357,8 @@ $('stSkip').onclick = closeStory;
 $('story').addEventListener('keydown', e => e.stopPropagation());
 $('storyBtn').onclick = () => { $('menu').classList.add('hidden'); openStory(); };
 $('avatarBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress) openTrade('avatar'); };
-try { if (!localStorage.getItem('p91_story_seen')) openStory(); } catch { openStory(); }
+// 처음 온 사람: 시작 화면 → 터치하여 시작 → 이야기 → 닉네임 입력 순서 (이야기는 tapStart에서 엶)
+const storyUnseen = () => { try { return !localStorage.getItem('p91_story_seen'); } catch { return true; } };
 
 // ---------- 안내(튜토리얼) ----------
 const GUIDE = [
@@ -765,7 +767,8 @@ applyTitle();
   };
   requestAnimationFrame(tick);
 })();
-$('tapStart').onclick = () => { $('intro').classList.add('form'); setTimeout(() => $('nick').focus(), 50); };
+function showIntroForm() { $('intro').classList.add('form'); setTimeout(() => $('nick').focus(), 50); }
+$('tapStart').onclick = () => { if (storyUnseen()) { storyFromStart = true; openStory(); } else showIntroForm(); };
 $('endingBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress && progress.milestones.ended_at) startEnding(); };
 
 // ── 동물 아바타 ──
