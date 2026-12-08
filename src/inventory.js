@@ -42,7 +42,7 @@ export function renderInventory(el, tab, inv, money, isTouch, clean = '') {
   } else {
     body = `<div class="ih">도구 <span class="dim">손에 든 도구로 줍습니다 · ${isTouch ? '도구 버튼' : 'Q 키'}로 바꾸기</span></div>${TOOLS.map(t => {
       const own = inv.tools.includes(t.key), on = inv.equip === t.key;
-      const right = t.later ? `<span class="pr dim">${t.later}</span>` : own ? (on ? '<span class="pr on">손에 듦</span>' : `<button class="pr equip" data-k="${t.key}">들기</button>`) : `<span class="pr">🔒 ${t.price.toLocaleString()} 🍬</span>`;
+      const right = t.later ? `<span class="pr dim">${t.later}</span>` : own && t.passive ? '<span class="pr on">장착됨</span>' : own ? (on ? '<span class="pr on">손에 듦</span>' : `<button class="pr equip" data-k="${t.key}">들기</button>`) : `<span class="pr">🔒 ${t.price.toLocaleString()} 🍬</span>`;
       return `<div class="tool ${own ? '' : 'off'} ${on ? 'sel' : ''}"><span class="ti">${t.icon}</span><span><b>${t.name}</b><br><span class="dim">${t.desc}</span>${own && t.how ? `<div class="how">${t.how(isTouch)}</div>` : ''}</span>${right}</div>`; }).join('')}
       <p class="dim">도구는 동쪽 마을 <b>상점</b>에서 살 수 있습니다. 곡괭이는 서쪽 마을 광산에서 씁니다(청소기와 곡괭이가 있어야 입장).</p>`;
   }

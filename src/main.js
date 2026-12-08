@@ -13,10 +13,11 @@ import { ChatLog } from './chatlog.js';
 import { TrashField } from './trash.js';
 import { buildPlaces, nearPlace, PLACES, COLLIDERS } from './buildings.js';
 import { Scope, distanceFromMoon, fmtKm, fmtLight, MOON_NAMES } from './scope.js';
-import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD, CASINO } from './economy.js';
+import { ITEMS, TOOL, TOOLS, BAG, BAGS, SCOPES, FOODS, stash, priceFactor, setFactor, capOf, loadOf, kgOf, CLEAN_GOAL_KG, RIDDLE_REWARD, CASINO, BOOST } from './economy.js';
 import { buildCasino } from './casino.js';
 import { Constellations } from './constellations.js';
 import { Music } from './music.js';
+import { buildUfo, UFO } from './ufo.js';
 import { Bank, bankMessage } from './bank.js';
 import { SkyTrash } from './skytrash.js';
 import { Mine } from './mine.js';
@@ -50,6 +51,7 @@ const mine = new Mine(scene);
 const south = new South(scene);
 const north = new North(scene);
 const casinoHall = buildCasino(scene);
+const ufo = buildUfo(scene);
 const constellations = new Constellations(sky.root);
 const music = new Music();
 const ending = new Ending();
@@ -223,7 +225,7 @@ function jump() {
   if (me.mode) { setMode(null); return; }
   if (!me.onGround) return;
   if (me.hp < 4) { toast('숨이 차서 뛸 수 없어요. 앉거나 누워서 쉬세요'); return; }
-  me.vel.y = JUMP_V * (isRunning() ? 1.12 : 1); me.onGround = false; progress.jumps++; me.hp -= 4;
+  me.vel.y = JUMP_V * (isRunning() ? 1.12 : 1) * (progress?.inventory.tools.includes('boost') ? 1.1 : 1); me.onGround = false; progress.jumps++; me.hp -= 4;
   lastInput = performance.now();
 }
 function isRunning() { return (keys.has('shift') || me.runToggle) && !me.tired; }
@@ -371,7 +373,7 @@ const GUIDE = [
   { t: '망원경으로 보기', i: '🔭', b: `${isTouch ? '<b>🔭 망원경</b> 버튼' : '<b>T</b>'}으로 망원경을 엽니다. 처음에는 <b>지구</b>를 볼 수 있습니다.<br>맨눈으로는 빛점이던 행성이 망원경으로는 <b>실제 사진 표면·오늘의 실제 모양</b>으로 보입니다.<br><br>행성마다 <b>관측 미션</b>이 있습니다. 미션을 마치면 <b>🛒 상점</b>에서 다음 망원경을 살 수 있습니다.<br>망원경은 지구 → 금성 → 화성 → 수성 → 태양 → 목성 → 토성 → 천왕성 → 해왕성, 모두 <b>9단계</b>입니다. 관측을 마치면 보상 별사탕도 받아요.<br><span class="dim">망원경 이름(1.3광초, 2.1광분…)은 그 행성이 가장 가까울 때 빛이 달까지 오는 시간입니다.</span>` },
   { t: '쉬면서 바라보기', i: '🛌', b: `${isTouch ? '<b>앉기</b> / <b>눕기</b> 버튼' : '<b>C</b> 앉기 / <b>Z</b> 눕기'}로 쉴 수 있습니다.<br>쉬는 중에 <b>${isTouch ? '지구 보기 / 하늘 보기 버튼' : 'V'}</b>을 누르면 지구나 하늘을 바라보는 시점으로 바뀝니다.<br><br>지구는 <b>실제 시각</b>에 맞춰 자전하고 차고 기웁니다. 행성들은 <b>오늘 실제 위치</b>에 빛점으로 떠 있습니다.` },
   { t: '마을 안내', i: '🏘', b: `달에는 네 마을이 있습니다. 모두 걸어서 가 볼 수 있지만, 들어가려면 조건이 필요한 곳도 있어요. 지도(${isTouch ? '지도 버튼' : 'M'})에 위치와 조건이 나옵니다.<br><br>🐰 <b>동쪽 마을</b>(시작): 달토끼 방앗간 · 상점 · 스핑크스 토끼<br>⛏️ <b>서쪽 마을</b>: 우주 광산 · 달빛 카지노 — <b>청소기와 곡괭이</b>가 있으면 열림<br>🐮 <b>남쪽 마을</b>: 우주 농장 · 숨은 보석 · 쿼카 — <b>화성 관측</b>을 마치면 열림<br>🔭 <b>북쪽 마을</b>: 천문대 석판 · 위성 무덤 · 전망 언덕 — <b>목성 관측 + 동물 모습 하나</b>로 열림<br><br><span class="dim">스핑크스 토끼의 입 속 터널은 서쪽 광산으로 바로 이어집니다(광산이 열린 뒤).</span>` },
-  { t: '숨은 것과 동물 모습', i: '🐾', b: `🐇 <b>스핑크스 토끼 수수께끼</b>: 하루 한 문제, 기회 3번. 맞히면 +200 별사탕<br>💎 <b>숨은 보석</b>: 남쪽 마을 어딘가, 매일 자리가 바뀝니다. 가까이 가야 보여요. +500<br>🥛 <b>농장 음식</b>: 우유(체력 +50), 당근 주스(5분 동안 달릴 때 체력 절반)<br><br><b>동물 모습</b>(메뉴 → 🐾 내 모습)<br>🐰 토끼: 수수께끼를 누적 7일 맞히기<br>🦦 수달: 하늘을 떠다니는 수달의 보물 돌을 낚싯대로 낚아 10번 돌려주기<br>🐹 쿼카: 농장 쿼카 옆에서 다른 사람 2~4명과 단체 사진<br>🐬 돌고래: 누워서 돌고래자리를 찾고, 돌고래 소리를 따라 하기` },
+  { t: '숨은 것과 동물 모습', i: '🐾', b: `🐇 <b>스핑크스 토끼 수수께끼</b>: 하루 한 문제, 기회 3번. 맞히면 +200 별사탕<br>💎 <b>숨은 보석</b>: 남쪽 마을 어딘가, 매일 자리가 바뀝니다. 가까이 가야 보여요. +500<br>🥛 <b>농장 음식</b>: 우유(체력 +50), 당근 주스(5분 동안 달릴 때 체력 절반)<br>⛸️ <b>공중 회전</b>: 점프한 채로 몸을 빙글빙글 돌리면 피겨스케이팅처럼 회전 수에 따라 점수가 나와요. 트리플 악셀(3.5회전)에 도전해 보세요<br>🚀 <b>우주복 부스터</b>: 상점에서 사면 걷기·달리기가 1.4배 빨라져요<br><br><b>동물 모습</b>(메뉴 → 🐾 내 모습)<br>🐰 토끼: 수수께끼를 누적 7일 맞히기<br>🦦 수달: 하늘을 떠다니는 수달의 보물 돌을 낚싯대로 낚아 10번 돌려주기<br>🐹 쿼카: 농장 쿼카 옆에서 다른 사람 2~4명과 단체 사진<br>🐬 돌고래: 누워서 돌고래자리를 찾고, 돌고래 소리를 따라 하기` },
   { t: '달빛 카지노', i: '🎰', b: `서쪽 마을 광산 옆에 있습니다. 한 판에 10~300 별사탕을 걸 수 있어요.<br><br>⚫⚪ <b>홀짝</b>: 운석 조각 1~20개, 홀일까 짝일까? 맞히면 1.9배<br>🎰 <b>슬롯머신</b>: 7·7·7이면 200배. 7 하나만 나와도 2배<br><br>평균 환급률은 약 95%라서 <b>오래 할수록 조금씩 잃습니다</b>. 운은 서버가 정해서 누구도 조작할 수 없어요. 별사탕을 버는 진짜 방법은 청소와 광산입니다.` },
   { t: '하늘의 별자리', i: '✨', b: `밤하늘에 실제 별 위치로 그린 별자리가 하나씩 떠올랐다가 천천히 사라집니다.<br>오리온 · 북두칠성 · 카시오페이아 · 백조 · 거문고 · 사자 · 전갈 · 남십자자리가 차례로 나와요.<br><br>${isTouch ? '<b>눕기</b> 뒤 <b>하늘 보기</b>' : '<b>Z</b>로 누운 뒤 <b>V</b>'}를 누르면 하늘을 넓게 볼 수 있습니다. 달에는 공기가 없어서 낮에도 별이 보여요.<br><span class="dim">숨겨진 별자리도 하나 있다는 소문이 있습니다.</span>` },
   { t: '함께하기', i: '💬', b: `같은 구역에는 최대 20명이 함께 있습니다.<br><b>수신호</b>${isTouch ? '' : '(숫자 1~5)'}: 살려주세요 · 저 여기 있어요 · 가세요 · 자리요 · 안녕하세요<br><b>채팅</b>${isTouch ? '' : '(Enter)'}: 같은 구역 모두의 기록창에 남고, 가까운 사람에게는 말풍선으로도 보입니다.<br><br>기록은 자동으로 저장됩니다. 이 안내는 <b>?</b> 버튼${isTouch ? '' : '이나 H 키'}로 다시 볼 수 있습니다.` },
@@ -418,8 +420,10 @@ function renderMapLegend() {
     + `<div class="dim" style="grid-column:1/-1">🟡 바닥 쓰레기 · 🔵 하늘 쓰레기(낚싯대) · 🐰 방앗간 · 🛒 상점</div>`;
 }
 $('mapBox').onclick = () => togglePanel('mapFull');
-if (isTouch) { $('mapBox').querySelector('span').textContent = '지도'; $('mapFull').querySelector('.mhead span').textContent = '위쪽이 북쪽(지구 쪽)'; }
+if (isTouch) { $('mapBox').querySelector('span').textContent = '지도'; $('mapFull').querySelector('.mhead span').textContent = '위쪽이 북쪽 · 두 손가락으로 확대'; }
 $('mapClose').onclick = () => closePanel('mapFull');
+$('mapZoomIn').onclick = () => full.zoomBy(1.5); $('mapZoomOut').onclick = () => full.zoomBy(1 / 1.5);
+$('mapMe').onclick = () => full.centerOn(me.pos.x, me.pos.z); $('mapReset').onclick = () => full.reset();
 $('invBtn').onclick = () => togglePanel('inv');
 $('invClose').onclick = () => closePanel('inv');
 document.querySelectorAll('.itab').forEach(b => { b.onclick = () => { invTab = b.dataset.t; renderInv(); }; });
@@ -492,7 +496,7 @@ function equipTool(k, quiet) {
 }
 function cycleTool() {
   if (!started || modalOpen()) return;
-  const inv = progress.inventory, own = TOOLS.filter(t => inv.tools.includes(t.key) && !t.later).map(t => t.key);
+  const inv = progress.inventory, own = TOOLS.filter(t => inv.tools.includes(t.key) && !t.later && !t.passive).map(t => t.key);
   equipTool(own[(own.indexOf(inv.equip) + 1) % own.length]);
 }
 // 주머니·가방에 담기. 못 담으면 false
@@ -513,6 +517,7 @@ function useAction() {
   if (pl) { openTrade(pl.key); return; }
   if (southAction()) return;
   if (northAction()) return;
+  if (ufoAction()) return;
   if (me.mode) setMode(null);
   const tool = progress.inventory.equip;
   if (tool === 'vacuum') return;                                   // 청소기는 누르고 있는 동안 updateWork에서
@@ -558,6 +563,7 @@ function updateWork(dt) {
   const near = special ? null : trash.nearest(me.pos, 6);
   trash.showRing(pl ? null : near);
   if (fish) { hint = ''; btn = '당기기'; }
+  else if (Math.hypot(me.pos.x - UFO.x, me.pos.z - UFO.z) < UFO.r) { hint = `${KEY('E')}🛸 추락한 우주선 살펴보기`; btn = '보기'; }
   else if (pl) { hint = `${KEY('E')}${pl.icon} ${pl.name} · ${pl.key === 'mill' ? '쓰레기 팔기' : '도구·망원경 사기'}`; btn = pl.key === 'mill' ? '팔기' : '사기'; }
   else if (tl === 'rod') {
     btn = '낚기'; const d = skyTrash.nearest(me.pos), far = d ? null : skyTrash.nearest(me.pos, 30);
@@ -683,6 +689,38 @@ function updateTuto(dt, t) {
 $('tutoSkip').onclick = () => endTuto(false);
 $('tutoBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress) startTuto(0); };
 
+
+// 부스터 불꽃: 우주복 등 뒤 작은 분사구 두 개 (움직일 때만)
+const boostFx = (() => {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  const core = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const fl = [];
+  for (const s of [-1, 1]) {
+    const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x5a6070, metalness: 0.8, roughness: 0.3 })); noz.position.set(s * 0.14, 0.95, -0.36); g.add(noz);
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.45, 10), mat); f.rotation.x = Math.PI; f.position.set(s * 0.14, 0.66, -0.36); g.add(f);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.25, 8), core); c.rotation.x = Math.PI; c.position.set(s * 0.14, 0.76, -0.36); g.add(c); fl.push(f, c);
+  }
+  meAstro.group.add(g); g.visible = false;
+  return { update(t) {
+    const on = !!progress?.inventory.tools.includes('boost'); g.visible = on && !meAstro.animal;
+    if (!on) return; const moving = me.state === ST.WALK || me.state === ST.RUN || me.state === ST.AIR;
+    fl.forEach((f, i) => { const k = moving ? (me.state === ST.WALK ? 0.55 : 1) : 0.15; f.scale.set(1, k * (0.8 + Math.sin(t * 40 + i) * 0.2), 1); f.visible = k > 0.1; });
+  } };
+})();
+
+// ── 점프 회전 점수 (피겨스케이팅처럼): 공중에서 몸을 돌린 만큼 착지 때 판정 ──
+// 기초점은 피겨 국제 규정(ISU)의 토루프·악셀 값을 참고했어요. 반 바퀴가 더 붙으면 '악셀'
+const SPIN_BASE = { 1: ['싱글 토루프', 0.4], 1.5: ['싱글 악셀', 1.1], 2: ['더블 토루프', 1.3], 2.5: ['더블 악셀', 3.3], 3: ['트리플 토루프', 4.2], 3.5: ['트리플 악셀', 8.0], 4: ['쿼드러플 토루프', 9.5], 4.5: ['쿼드러플 악셀', 12.5] };
+function judgeSpin() {
+  const turns = Math.abs(me.spin || 0) / (Math.PI * 2); me.spin = 0;
+  if (!progress || turns < 0.85 || me.mode) return;
+  const half = Math.min(4.5, Math.round(turns * 2) / 2), off = Math.abs(turns - half), key = half < 1 ? 1 : half;
+  const [name, base] = SPIN_BASE[key] || SPIN_BASE[4.5];
+  const clean = off < 0.18, score = +(base * (clean ? 1 : 0.7)).toFixed(2);
+  const ms = progress.milestones, sk = (ms.skate ||= { best: 0, bestName: '', total: 0, jumps: 0 });
+  sk.jumps++; sk.total = +(sk.total + score).toFixed(2); const pb = score > sk.best; if (pb) { sk.best = score; sk.bestName = name; }
+  toast(`⛸️ ${name}! ${turns.toFixed(1)}회전 · ${score.toFixed(2)}점${clean ? '' : ' (착지가 흔들렸어요)'}${pb ? ' · 🏅 최고 기록!' : ''}`, 4);
+}
 // ── 달빛 카지노 ──
 async function casinoPlay(cg) {
   if (bank.busy || casinoSpin) return;
@@ -720,7 +758,14 @@ function northAction() {
   toast(g.name ? `🛰 ${g.name} (${g.year}) — ${g.text}` : `🪦 ${g.text}`, 9); save();
   return true;
 }
-const HIDDEN = ['rabbit', 'otter', 'quokka', 'dolphin', 'delphinus', 'gem_ever', 'cows', 'quokka_smile', 'tunnel', 'nameless'];
+const HIDDEN = ['rabbit', 'otter', 'quokka', 'dolphin', 'delphinus', 'gem_ever', 'cows', 'quokka_smile', 'tunnel', 'nameless', 'ufo'];
+// 추락한 외계인 우주선 조사
+const UFO_LINES = ['🛸 외계인의 우주선이 달에 거꾸로 박혀 있어요. 조종석은 비어 있습니다.', '🛸 둘레의 불빛이 아직 깜빡여요. 누군가 고치려다 만 흔적이 있어요.', '🛸 작은 세 발가락 발자국이 북쪽으로 이어져 있어요. 어디로 간 걸까요?'];
+function ufoAction() {
+  if (!progress || Math.hypot(me.pos.x - UFO.x, me.pos.z - UFO.z) > UFO.r) return false;
+  const ms = progress.milestones, first = !ms.ufo; ms.ufo ||= new Date().toISOString(); ms.ufo_n = ((ms.ufo_n | 0) + 1) % UFO_LINES.length;
+  toast(UFO_LINES[first ? 0 : ms.ufo_n] + (first ? ' (숨은 것 발견!)' : ''), 6); save(); return true;
+}
 function endingStats() {
   const ms = progress.milestones, S = st(), o = obs();
   const found = HIDDEN.filter(k => (['rabbit', 'otter', 'quokka', 'dolphin'].includes(k) ? avatarOwned(k) : !!ms[k])).length;
@@ -1047,6 +1092,7 @@ $('tradeBody').addEventListener('click', async e => {
   try {
     await bank.buy(progress, kind, kind === 'scope' ? item.key : key);
     if (kind === 'food') eatFood(key);
+    else if (kind === 'tool' && item.passive) { toast(`${item.icon} ${item.name} 장착 완료! 이제 더 빨리 움직일 수 있어요`, 4); }
     else if (kind === 'tool') { equipTool(key, true); toast(`${item.icon} ${item.name}을(를) 샀습니다. 손에 들었어요`, 3); }
     else if (kind === 'bag') toast(`🎒 ${item.name}을(를) 샀습니다. 이제 ${capOf(progress.inventory)}kg까지 들 수 있어요`, 4);
     else { obs()[`bought_${item.key}`] = new Date().toISOString(); toast(`🔭 ${item.scope}을(를) 샀습니다. ${isTouch ? '망원경 버튼' : 'T 키'}으로 ${item.name}을 보세요`, 5); }
@@ -1217,6 +1263,14 @@ function updateQuest() {
 const clock = new THREE.Clock(); let t = 0, sendT = 0, lastSent = { x: 0, z: 0, r: 0, s: -1 }, hbT = 0;
 const tmp = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
 
+// 원 밖으로 밀어내기: 경계(반지름 R)에 딱 붙이고 안쪽으로 향하던 속도만 없앰 → 벽을 따라 미끄러짐
+function pushOut(cx, cz, R, fx = 0, fz = 0) {
+  let ox = me.pos.x - cx, oz = me.pos.z - cz, od = Math.hypot(ox, oz);
+  if (od >= R) return;
+  if (od < 1e-3) { ox = fx || 0.01; oz = fz; od = Math.hypot(ox, oz); }
+  const nx = ox / od, nz = oz / od; me.pos.x = cx + nx * R; me.pos.z = cz + nz * R;
+  const vn = me.vel.x * nx + me.vel.z * nz; if (vn < 0) { me.vel.x -= nx * vn; me.vel.z -= nz * vn; }
+}
 function updateMe(dt) {
   // 입력 방향 (카메라 기준)
   let ix = 0, iz = 0;
@@ -1231,37 +1285,29 @@ function updateMe(dt) {
   fwd.set(Math.sin(cam.yaw), 0, Math.cos(cam.yaw)); right.set(-fwd.z, 0, fwd.x);
   const want = tmp.set(0, 0, 0).addScaledVector(fwd, iz).addScaledVector(right, ix);
   if (want.lengthSq() > 1e-4) want.normalize();
-  const speed = (isRunning() ? RUN : WALK) * mag;
+  const boosted = progress?.inventory.tools.includes('boost');
+  const speed = (isRunning() ? RUN : WALK) * mag * (boosted ? BOOST : 1);
   const ctrl = me.onGround ? 8 : 1.2;                       // 공중에서는 방향을 조금만 틀 수 있음
   me.vel.x += (want.x * speed - me.vel.x) * Math.min(1, ctrl * dt);
   me.vel.z += (want.z * speed - me.vel.z) * Math.min(1, ctrl * dt);
   if (mag > 0.15) { const target = Math.atan2(want.x, want.z); let d = target - me.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); me.yaw += d * Math.min(1, dt * 10); }
   me.vel.y -= GRAVITY * dt;
+  if (!me.onGround) { let d = me.yaw - (me.spinPrev ?? me.yaw); d = Math.atan2(Math.sin(d), Math.cos(d)); me.spin = (me.spin || 0) + d; } else me.spin = 0;
+  me.spinPrev = me.yaw;
   me.pos.addScaledVector(me.vel, dt);
-  // 갈 수 있는 범위
+  // 갈 수 있는 범위·투명벽: 경계에 딱 붙이고, 벽 쪽으로 향하던 속도는 없앰 (밀려났다 다시 들어가며 떨리던 문제)
   const dxc = me.pos.x - PLAY_CENTER.x, dzc = me.pos.z - PLAY_CENTER.z, r = Math.hypot(dxc, dzc);
-  if (r > PLAY_RADIUS) { me.pos.x = PLAY_CENTER.x + dxc * PLAY_RADIUS / r; me.pos.z = PLAY_CENTER.z + dzc * PLAY_RADIUS / r; if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
+  if (r > PLAY_RADIUS) { const nx = dxc / r, nz = dzc / r; me.pos.x = PLAY_CENTER.x + nx * PLAY_RADIUS; me.pos.z = PLAY_CENTER.z + nz * PLAY_RADIUS; const vn = me.vel.x * nx + me.vel.z * nz; if (vn > 0) { me.vel.x -= nx * vn; me.vel.z -= nz * vn; } if (toastT <= 0) toast('더 가면 길을 잃어요. 아직은 여기까지입니다'); }
   // 큰 구조물은 뚫고 지나가지 않음
-  for (const [cx, cz, cr] of COLLIDERS) { const ox = me.pos.x - cx, oz = me.pos.z - cz, od = Math.hypot(ox, oz); if (od < cr && od > 1e-3) { me.pos.x = cx + ox / od * cr; me.pos.z = cz + oz / od * cr; } }
+  for (const [cx, cz, cr] of COLLIDERS) pushOut(cx, cz, cr);
   // 북쪽 마을: 목성 관측 + 동물 모습 하나
-  if (progress && north.inside(me.pos.x, me.pos.z) && !northOpen()) {
-    const nx = me.pos.x - north.center.x, nz = (me.pos.z - north.center.z) || 0.01, nr = Math.hypot(nx, nz), R = north.r + 0.3;
-    me.pos.x = north.center.x + nx / nr * R; me.pos.z = north.center.z + nz / nr * R;
-    if (toastT <= 0) toast(`🔒 별자리 자물쇠 (${northLocks()}/7): ${northNeed()}`, 4);
-  }
+  if (progress && north.inside(me.pos.x, me.pos.z) && !northOpen()) { pushOut(north.center.x, north.center.z, north.r, 0, 0.01); if (toastT <= 0) toast(`🔒 별자리 자물쇠 (${northLocks()}/7): ${northNeed()}`, 4); }
   // 남쪽 마을: 화성 관측을 마쳐야 들어감
-  if (progress && south.inside(me.pos.x, me.pos.z) && !obs().mars) {
-    const sx = me.pos.x - south.center.x, sz = (me.pos.z - south.center.z) || -0.01, sr = Math.hypot(sx, sz), R = south.r + 0.3;
-    me.pos.x = south.center.x + sx / sr * R; me.pos.z = south.center.z + sz / sr * R;
-    if (toastT <= 0) toast('🐮 남쪽 마을 우주 농장은 망원경으로 화성 관측을 마치면 들어갈 수 있어요', 4);
-  }
+  if (progress && south.inside(me.pos.x, me.pos.z) && !obs().mars) { pushOut(south.center.x, south.center.z, south.r, 0, -0.01); if (toastT <= 0) toast('🐮 남쪽 마을 우주 농장은 망원경으로 화성 관측을 마치면 들어갈 수 있어요', 4); }
   // 서쪽 마을: 청소기와 곡괭이가 있어야 들어감
-  if (progress && mine.inside(me.pos.x, me.pos.z) && !westOpen()) {
-    const wx = me.pos.x - mine.center.x, wz = me.pos.z - mine.center.z, wr = Math.hypot(wx, wz) || 1, R = mine.r + 0.3;
-    me.pos.x = mine.center.x + wx / wr * R; me.pos.z = mine.center.z + wz / wr * R;
-    if (toastT <= 0) toast('⛏️ 서쪽 마을 우주 광산은 무선청소기와 곡괭이가 있어야 들어갈 수 있어요 (상점)', 4);
-  }
+  if (progress && mine.inside(me.pos.x, me.pos.z) && !westOpen()) { pushOut(mine.center.x, mine.center.z, mine.r, 0.01, 0); if (toastT <= 0) toast('⛏️ 서쪽 마을 우주 광산은 무선청소기와 곡괭이가 있어야 들어갈 수 있어요 (상점)', 4); }
   const gy = groundY(me.pos.x, me.pos.z);
+  if (me.pos.y <= gy && !me.onGround) judgeSpin();
   if (me.pos.y <= gy) { if (!me.onGround && me.vel.y < -1.5) { stampStep(true); music.land(Math.min(1, (-me.vel.y - 1.5) / 6)); } else if (!me.onGround && me.vel.y < -0.5) music.step(true); me.pos.y = gy; me.vel.y = 0; me.onGround = true; }
   else if (me.pos.y > gy + 0.05) me.onGround = false;
   // 상태
@@ -1321,7 +1367,7 @@ function updateCamera(dt) {
   camera.lookAt(head.clone().setY(head.y + 1.6 + 0.5 * landmarkK));
 }
 // [x, z, 효과 반경] 방앗간·상점·스핑크스·카지노·천문대·헛간
-const LANDMARKS = [[-19, -20.5, 30], [13, -14, 20], [-35, 4, 34], [-146, 21, 26], [-63, -75, 24], [-61, 61, 20]];
+const LANDMARKS = [[26, 46, 22], [-19, -20.5, 30], [13, -14, 20], [-35, 4, 34], [-146, 21, 26], [-63, -75, 24], [-61, 61, 20]];
 let landmarkK = 0;
 
 function sendState(dt) {
@@ -1371,7 +1417,7 @@ function frame() {
   }
   placeTag(myTag, me.pos, me.state === ST.LIE ? 0.8 : 1.9, started && !(me.mode === 'lie' && me.view));
   updateCamera(dt);
-  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); updateTuto(dt, t); constellations.update(t); music.setMood((me.mode === 'lie' && me.view) || scope.active ? 'sky' : 'ground'); skyTrash.update(dt, t, me.pos); mine.update(dt);
+  places.night = sky.sunDir.y < -0.02; trash.update(dt, me.pos, t); places.update(t); if (progress) { south.open = !!obs().mars; south.gem.visible = south.open && !bank.gemFoundToday(progress); } south.update(dt, t, me); if (progress) { dolphinCheck(dt); quokkaCheck(); north.setState(new Set(Object.keys(obs())), northLocks(), !!obs().neptune); } north.update(dt, t); casinoHall.update(t); ufo.update(t); boostFx.update(t); updateTuto(dt, t); constellations.update(t); music.setMood((me.mode === 'lie' && me.view) || scope.active ? 'sky' : 'ground'); skyTrash.update(dt, t, me.pos); mine.update(dt);
   if (started) { updateWork(dt); updateFish(dt); }
   // 하늘·빛
   sky.update(new Date(), false, dt); sky.animate(dt); sky.follow(camera);

@@ -91,6 +91,7 @@
   .mapcard { width:min(760px, 96vw); background:rgba(14,18,32,.94); border:1px solid var(--line); border-radius:18px; padding:14px; }
   .mhead { display:flex; align-items:center; gap:10px; margin-bottom:10px; } .mhead b { font-size:17px; } .mhead span { font-size:12px; flex:1; }
   .mhead button { background:none; border:0; color:var(--ink); font-size:18px; cursor:pointer; }
+  .mapwrap { position:relative; } #mapZoom { position:absolute; right:10px; bottom:10px; display:flex; flex-direction:column; gap:6px; } #mapZoom button { width:38px; height:38px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:rgba(10,13,26,.82); color:#fff; font-size:18px; cursor:pointer; }
   #bigmap { width:100%; height:min(62vh, 560px); display:block; border-radius:12px; }
   #mapLegend { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px 16px; margin-top:10px; font-size:12px; line-height:1.5; }
   #mapLegend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; } #mapLegend .ok { color:#9fe0a0; }
@@ -279,7 +280,7 @@
 <div id="mapBox" class="hidden"><canvas id="mini"></canvas><span>지도 (M)</span></div>
 <div id="sideBtns" class="hidden"><button class="mbtn" id="scopeBtn">🔭 망원경</button><button class="mbtn" id="invBtn">🎒 가방</button><button class="mbtn" id="sigBtn">수신호</button><button class="mbtn" id="chatBtn">채팅<span id="chatBadge" class="hidden">0</span></button><button class="mbtn" id="menuBtn">☰ 메뉴</button></div>
 <div id="menu" class="hidden"><button id="storyBtn">📖 이야기</button><button id="avatarBtn">🐾 내 모습</button><button id="endingBtn" class="hidden">🎞 엔딩 다시 보기</button><button id="tutoBtn">🎓 튜토리얼</button><button id="helpBtn">📘 설명서</button><div class="musicRow"><button id="musicBtn">🔊 배경음악</button><input id="musicVol" type="range" min="0" max="100" aria-label="배경음악 음량"><button id="sfxBtn">🦶 효과음</button></div><button id="gfxBtn">그래픽 설정</button><button id="leaveBtn">떠나기</button></div>
-<div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · M 키로 열고 닫기</span><button id="mapClose">✕</button></div><canvas id="bigmap"></canvas><div id="mapLegend"></div></div></div>
+<div id="mapFull" class="modal hidden"><div class="mapcard"><div class="mhead"><b>달 지도</b><span class="dim">위쪽이 북쪽(지구 쪽) · 휠로 확대, 끌어서 이동 · M</span><button id="mapClose">✕</button></div><div class="mapwrap"><canvas id="bigmap"></canvas><div id="mapZoom"><button id="mapZoomIn" aria-label="확대">＋</button><button id="mapZoomOut" aria-label="축소">－</button><button id="mapMe" aria-label="내 위치">◎</button><button id="mapReset" aria-label="전체 보기">⤢</button></div></div><div id="mapLegend"></div></div></div>
 <div id="inv" class="modal hidden"><div class="card invcard"><div class="mhead"><b>내 소지품</b><span id="invMoney"></span><button id="invClose">✕</button></div><div class="itabs"><button class="itab" data-t="pouch">내 주머니</button><button class="itab" data-t="bag">내 가방</button><button class="itab" data-t="tools">도구</button></div><div id="invBody"></div></div></div>
 <button id="viewBtn" class="hidden">🌍 지구 보기</button>
 <div id="fishUi" class="hidden"><div class="ft">🎣 위성 쓰레기를 낚는 중 · 표시가 <b>초록 칸</b>에 오면 <span class="pc">E</span><span class="mo">줄을 탭</span>!</div>
@@ -316,6 +317,6 @@
   <button id="bUse">줍기</button><button id="bTool">🧹</button>
   <div id="acts"><button id="bRun">달리기</button><button id="bJump">점프</button><button id="bSit">앉기</button><button id="bLie">눕기</button></div>
 </div>
-<script type="module" src="./app.js?v=0.8.6"></script>
+<script type="module" src="./app.js?v=0.9.0"></script>
 </body>
 </html>
