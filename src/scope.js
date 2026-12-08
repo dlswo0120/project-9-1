@@ -208,7 +208,7 @@ export class Scope {
   zoom(f) { this.focusT = 0; const z = this.active === 'earth' ? [2.5, 16] : [this.cfg.size * 2, this.cfg.zoom[1]]; this.fov = THREE.MathUtils.clamp(this.fov * f, z[0], z[1]); }
   // 찾은 뒤 행성 쪽으로 천천히 확대
   focus() { if (this.cfg) { this.focusT = 1.2; this.focusFrom = { fov: this.fov, x: this.pan.x, y: this.pan.y }; } }
-  drag(dx, dy) { const k = Math.tan(this.fov * Math.PI / 360) * 2 / innerHeight, L = this.cfg?.pan || 0.12; this.pan.x = THREE.MathUtils.clamp(this.pan.x - dx * k, -L, L); this.pan.y = THREE.MathUtils.clamp(this.pan.y + dy * k, -L, L); }
+  drag(dx, dy) { const k = Math.tan(this.fov * Math.PI / 360) * 2 / innerHeight, L = this.cfg?.pan || 0.12; this.pan.x = THREE.MathUtils.clamp(this.pan.x + dx * k, -L, L); this.pan.y = THREE.MathUtils.clamp(this.pan.y - dy * k, -L, L); }   // 기본 시점과 같은 방향 (12월 8일)
   // 화면 좌표
   screenOf(v) { const p = v.clone().project(this.cam); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, front: p.z < 1 }; }
   // 누른 곳과 가장 가까운 목성 위성 (화면 22px 안)
