@@ -31,7 +31,7 @@ export function board(title, sub, color, w = 3) {
 }
 
 // 하찮은 달토끼: 동그란 몸, 긴 귀, 작은 헬멧
-function rabbit(color) {
+export function rabbit(color) {
   const g = new THREE.Group(), fur = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), fur); body.scale.set(1, 1.15, 0.95); body.position.y = 0.48; g.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), fur); head.position.y = 1.05; g.add(head);

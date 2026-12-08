@@ -741,6 +741,31 @@ function applyTitle() {
   $('endingBtn')?.classList.remove('hidden');
 }
 applyTitle();
+// ── 시작 화면: 혜성이 가끔 떨어짐 ──
+(() => {
+  const cv = $('comets'), g = cv.getContext('2d'); let list = [], next = 0.6, last = performance.now();
+  const fit = () => { const d = Math.min(devicePixelRatio || 1, 2); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  fit(); addEventListener('resize', fit);
+  const spawn = () => { const W = cv.clientWidth, H = cv.clientHeight, big = Math.random() < 0.25, ang = (0.55 + Math.random() * 0.3) * (Math.random() < 0.7 ? 1 : -1);
+    list.push({ x: W * (0.15 + Math.random() * 0.8), y: -20 + Math.random() * H * 0.25, vx: -Math.sin(ang) * (big ? 340 : 520), vy: Math.cos(ang) * (big ? 340 : 520), len: big ? 220 : 120, w: big ? 3 : 1.6, life: 0, max: big ? 2.2 : 1.2, hue: big ? 45 : 205 }); };
+  const tick = now => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if ($('intro').classList.contains('hidden') || document.body.classList.contains('storyOn')) { list = []; requestAnimationFrame(tick); return; }
+    if ((next -= dt) <= 0) { spawn(); next = 1.2 + Math.random() * 2.8; }
+    g.clearRect(0, 0, cv.clientWidth, cv.clientHeight);
+    for (const c of list) {
+      c.life += dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      const a = Math.sin(Math.min(1, c.life / c.max) * Math.PI), sp = Math.hypot(c.vx, c.vy), tx = c.x - c.vx / sp * c.len, ty = c.y - c.vy / sp * c.len;
+      const gr = g.createLinearGradient(c.x, c.y, tx, ty); gr.addColorStop(0, `hsla(${c.hue},100%,92%,${a})`); gr.addColorStop(0.3, `hsla(${c.hue},90%,70%,${a * 0.5})`); gr.addColorStop(1, `hsla(${c.hue},90%,60%,0)`);
+      g.strokeStyle = gr; g.lineWidth = c.w; g.lineCap = 'round'; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(tx, ty); g.stroke();
+      const hg = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.w * 5); hg.addColorStop(0, `hsla(${c.hue},100%,96%,${a})`); hg.addColorStop(1, `hsla(${c.hue},100%,80%,0)`); g.fillStyle = hg; g.beginPath(); g.arc(c.x, c.y, c.w * 5, 0, 7); g.fill();
+    }
+    list = list.filter(c => c.life < c.max);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
+$('tapStart').onclick = () => { $('intro').classList.add('form'); setTimeout(() => $('nick').focus(), 50); };
 $('endingBtn').onclick = () => { $('menu').classList.add('hidden'); if (progress && progress.milestones.ended_at) startEnding(); };
 
 // ── 동물 아바타 ──
